@@ -254,6 +254,13 @@ Each phase ends at a gate (the diamond), and the next phase starts only when tha
 Test set sizes: 200 pairs to start tuning, 1,000 for the Phase 0 gate, 2,000 by the beta.
 Phase 3 starts only after the Phase 2 gate AND the Phase 1 gate pass.
 
+Phase 3 backlog:
+
+- Tone hint as a syllable-level mark that boosts း/့ on that syllable WITHOUT ending the word
+  (`:` for း, `'` for ့). Deferred on 2026-12-20: a hint that ends the word (kyay:zu → ကျေး +
+  ဇူ…) is worse than no hint. Until then `'` stays a literal apostrophe and `:` is passed to
+  the app.
+
 ## Repo layout and tooling
 
 One repository holds a Cargo workspace for all Rust code, the Xcode project and the Python tools, so the engine and both shells always change together.

@@ -5,6 +5,20 @@
 # Keys are lowercase a-z. Words are normalized to NFC.
 ကျွန်တော်	kyuntaw kyanaw
 ကျွန်မ	kyunma kyama
+# Chat aliases: whole-word short forms, after the spelling key.
+ပါ	par pr
+တယ်	tal tl dl
+လား	lar lr lrr
+ကောင်း	kaung kg
+မှာ	hmar mhr
+ဘာ	bar br
+နေ	nay ny
+လဲ	lal ll
+ဟုတ်	hote hok
+ဘူး	bu woo
+အဲ့	al ek
+ဟေ့ရောင်	hayyaung hyg
+ပြီ	pyi p
 # English aliases for loanwords: spelling key, then the English spelling.
 ဗိုင်းရပ်စ်	baingyats virus
 လီဗာပူးလ်	libarpul liverpool

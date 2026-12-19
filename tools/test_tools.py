@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tomllib  # noqa: E402
 
 from build_dict import (  # noqa: E402
-    build, codepoints, combine_parts, count_syllables, pair_rows, parse_pairs, parse_unigrams, split_pair,
+    build, codepoints, collapse_repeats, combine_parts, count_syllables, pair_rows, parse_pairs, parse_unigrams,
+    split_pair,
 )
 from myanglish_spec import (  # noqa: E402
     CANONICAL_KEYS_FILE, SpecError, load_junk_tokens, load_overrides, load_spec, load_token_fixes,
@@ -301,6 +302,21 @@ class BuildTests(unittest.TestCase):
     def test_override_file_loads(self):
         overrides = load_overrides(ROOT / "spec")
         self.assertEqual(overrides["ကျွန်တော်"], ["kyuntaw", "kyanaw"])
+
+    def test_chat_aliases_load(self):
+        overrides = load_overrides(ROOT / "spec")
+        self.assertEqual(overrides["လား"], ["lar", "lr", "lrr"])
+        self.assertEqual(overrides["တယ်"], ["tal", "tl", "dl"])
+
+    def test_collapses_three_or_more_repeated_letters_in_keys(self):
+        spec = load_spec(ROOT / "spec")
+        word = "ကယ်လ်လိုရီ"
+        rows, _, _ = build(Counter({word: 50}), spec, top=1)
+        self.assertEqual(rows, [("kalloyi", word, 50)])
+        rows, _, _ = build(Counter({word: 50}), spec, top=1, overrides={word: ["kallloyi", "kalloyi"]})
+        self.assertEqual(rows, [("kalloyi", word, 50)])
+        self.assertEqual(collapse_repeats("aaaaa"), "aa")
+        self.assertEqual(collapse_repeats("kalloyi"), "kalloyi")
 
 
 class ReviewReportTests(unittest.TestCase):

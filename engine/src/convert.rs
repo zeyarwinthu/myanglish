@@ -115,6 +115,17 @@ impl Converter {
         user: &UserModel,
         previous: Option<&str>,
     ) -> Vec<Candidate> {
+        let (input, starts) = collapse_repeats(input);
+        let mut out = self.convert(&input, user, previous);
+        for candidate in &mut out {
+            if let Some(&typed) = starts.get(candidate.consumed) {
+                candidate.consumed = typed;
+            }
+        }
+        out
+    }
+
+    fn convert(&self, input: &str, user: &UserModel, previous: Option<&str>) -> Vec<Candidate> {
         let original: Vec<char> = input.chars().collect();
         let lower: Vec<char> = original.iter().map(char::to_ascii_lowercase).collect();
         let n = lower.len();
@@ -930,6 +941,32 @@ fn push_unique(out: &mut Vec<Candidate>, candidate: Candidate) {
     }
 }
 
+fn collapse_repeats(input: &str) -> (String, Vec<usize>) {
+    let mut text = String::with_capacity(input.len());
+    let mut starts = Vec::new();
+    let mut last: Option<char> = None;
+    let mut run = 0;
+    let mut typed = 0;
+    for (index, ch) in input.chars().enumerate() {
+        run = match last {
+            Some(previous) if ch.is_ascii_alphabetic() && previous.eq_ignore_ascii_case(&ch) => {
+                run + 1
+            }
+            _ => 1,
+        };
+        last = Some(ch);
+        typed = index + 1;
+        if run > 2 {
+            text.pop();
+            starts.pop();
+        }
+        text.push(ch);
+        starts.push(index);
+    }
+    starts.push(typed);
+    (text, starts)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -1214,6 +1251,107 @@ nay\tနေ့\t1500
                 "{input}"
             );
         }
+    }
+
+    #[test]
+    fn chat_spellings_of_rimes() {
+        let dict = "kar\tကား\t500\nnay\tနေ\t500\nmin\tမင်း\t500\nnaw\tနော်\t500\n\
+                    tal\tတယ်\t500\nkaung\tကောင်း\t500\nphone\tဖုန်း\t500\nhtote\tထုတ်\t500\n\
+                    seik\tစိတ်\t500\nkyun\tကျွန်း\t500\nlut\tလွတ်\t500\nein\tအိမ်\t500\n\
+                    kan\tကမ်း\t500\nku\tကူ\t500\ndi\tဒီ\t500\nkauk\tကောက်\t500\n\
+                    naing\tနိုင်\t500\n";
+        let c = converter_with(dict, "");
+        for (input, expected) in [
+            ("karr", "ကား"),
+            ("naye", "နေ"),
+            ("ney", "နေ"),
+            ("minn", "မင်း"),
+            ("myn", "မင်း"),
+            ("mynn", "မင်း"),
+            ("now", "နော်"),
+            ("naww", "နော်"),
+            ("nort", "နော်"),
+            ("tell", "တယ်"),
+            ("koung", "ကောင်း"),
+            ("kong", "ကောင်း"),
+            ("kaungg", "ကောင်း"),
+            ("phohn", "ဖုန်း"),
+            ("phome", "ဖုန်း"),
+            ("htoat", "ထုတ်"),
+            ("sake", "စိတ်"),
+            ("sape", "စိတ်"),
+            ("kyoon", "ကျွန်း"),
+            ("loot", "လွတ်"),
+            ("look", "လွတ်"),
+            ("einn", "အိမ်"),
+            ("ainn", "အိမ်"),
+            ("kann", "ကမ်း"),
+            ("kue", "ကူ"),
+            ("kuu", "ကူ"),
+            ("dii", "ဒီ"),
+            ("kaunt", "ကောက်"),
+            ("nime", "နိုင်"),
+        ] {
+            assert_eq!(
+                texts(&c, input).first().map(String::as_str),
+                Some(expected),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn chat_spellings_of_onsets() {
+        let dict = "phyit\tဖြစ်\t500\nkyayzu\tကျေးဇူး\t500\nchit\tချစ်\t500\n\
+                    gyapan\tဂျပန်\t500\nthwar\tသွား\t500\npyan\tပြန်\t500\n\
+                    myan\tမြန်\t500\nkyan\tကြမ်း\t500\nchin\tခြင်း\t500\nphyu\tဖြူ\t500\n\
+                    byuhar\tဗျူဟာ\t500\ngyo\tဂြိုဟ်\t500\n";
+        let c = converter_with(dict, "");
+        for (input, expected) in [
+            ("phit", "ဖြစ်"),
+            ("jayzu", "ကျေးဇူး"),
+            ("jit", "ချစ်"),
+            ("japan", "ဂျပန်"),
+            ("twar", "သွား"),
+            ("pran", "ပြန်"),
+            ("mran", "မြန်"),
+            ("kran", "ကြမ်း"),
+            ("khrin", "ခြင်း"),
+            ("phru", "ဖြူ"),
+            ("bruhar", "ဗျူဟာ"),
+            ("gro", "ဂြိုဟ်"),
+        ] {
+            assert_eq!(
+                texts(&c, input).first().map(String::as_str),
+                Some(expected),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn three_or_more_repeated_letters_count_as_two() {
+        let dict = "kaung\tကောင်း\t500\nkg\tကောင်း\t500\nlar\tလား\t500\nlrr\tလား\t500\n\
+                    kalloyi\tကယ်လ်လိုရီ\t50\n";
+        let c = converter_with(dict, "");
+        let cands = c.candidates("kglrrrr", &UserModel::default(), None);
+        let full = cands.first();
+        assert_eq!(full.map(|c| c.text.as_str()), Some("ကောင်းလား"));
+        assert_eq!(full.map(|c| c.consumed), Some(7));
+        let first = cands.iter().find(|c| c.text == "ကောင်း");
+        assert_eq!(first.map(|c| c.consumed), Some(2));
+        assert_eq!(
+            texts(&c, "kallloyi").first().map(String::as_str),
+            Some("ကယ်လ်လိုရီ")
+        );
+        assert_eq!(
+            collapse_repeats("lrrr"),
+            ("lrr".to_string(), vec![0, 1, 3, 4])
+        );
+        assert_eq!(
+            collapse_repeats("Rrr''''"),
+            ("Rr''''".to_string(), vec![0, 2, 3, 4, 5, 6, 7])
+        );
     }
 
     #[test]

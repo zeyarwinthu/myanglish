@@ -25,6 +25,7 @@ DEFAULT_SYLLABLES_OUT = ROOT / "data" / "syllables.tsv"
 PINNED_SHA256 = "924e7ce189c161d8ab67e25085e6c7c38b0cccff50eadbfb756f3bcf118a2e8b"
 PINNED_PAIRS_SHA256 = "2d0a3f3500f1d7950522682e8b3d376ee91880328af3318b857f986ec4e225ca"
 PAIR_LINE = re.compile(r"^\('(.*)', '(.*)'\)\t(\d+)$")
+REPEATS = re.compile(r"([a-z])\1{2,}")
 
 
 def sha256_of(path):
@@ -230,6 +231,10 @@ def top_words(counts, top):
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:top]
 
 
+def collapse_repeats(key):
+    return REPEATS.sub(r"\1\1", key)
+
+
 def build(counts, spec, top, overrides=None):
     overrides = overrides or {}
     ranked = top_words(counts, top)
@@ -266,7 +271,7 @@ def build(counts, spec, top, overrides=None):
             continue
         rows.extend((k, word, counts[word]) for k in keys)
         notes.append(f"{word}: added from outside the top {top}")
-    rows.sort(key=lambda row: (row[0], -row[2], row[1]))
+    rows = sorted({(collapse_repeats(k), w, c) for k, w, c in rows}, key=lambda row: (row[0], -row[2], row[1]))
     return rows, failures, notes
 
 

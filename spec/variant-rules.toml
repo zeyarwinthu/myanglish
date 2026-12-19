@@ -67,14 +67,20 @@ penalty = 1.0
 scope = "onset"
 canonical = "ky"
 variants = ["j"]
-penalty = 0.7
+penalty = 0.4
 note = "jay zu for ကျေးဇူး"
 
 [[rule]]
 scope = "onset"
 canonical = "gy"
 variants = ["j"]
-penalty = 0.5
+penalty = 0.4
+
+[[rule]]
+scope = "onset"
+canonical = "ch"
+variants = ["j"]
+penalty = 0.4
 
 [[rule]]
 scope = "onset"
@@ -121,6 +127,13 @@ note = "သူ typed tu"
 
 [[rule]]
 scope = "onset"
+canonical = "th"
+variants = ["t"]
+penalty = 0.5
+note = "twar for သွား (th typed t is cheaper than t typed th)"
+
+[[rule]]
+scope = "onset"
 variants = ["ph", "p"]
 penalty = 0.7
 
@@ -128,6 +141,13 @@ penalty = 0.7
 scope = "onset"
 variants = ["phy", "py"]
 penalty = 0.7
+
+[[rule]]
+scope = "onset"
+canonical = "phy"
+variants = ["ph"]
+penalty = 0.4
+note = "phit for ဖြစ်"
 
 [[rule]]
 scope = "onset"
@@ -166,6 +186,53 @@ canonical = "tr"
 variants = ["ty"]
 penalty = 0.5
 note = "တြ typed ty"
+
+# Medial ြ typed r after the consonant's letters (ျ shares the key, so kr also finds ကျ).
+# dr (ဒြ) is above, tr (တြ) is a canonical key, and ngr is left out (ny is also ည).
+
+[[rule]]
+scope = "onset"
+canonical = "ky"
+variants = ["kr"]
+penalty = 0.5
+
+[[rule]]
+scope = "onset"
+canonical = "ch"
+variants = ["khr"]
+penalty = 0.5
+
+[[rule]]
+scope = "onset"
+canonical = "gy"
+variants = ["gr"]
+penalty = 0.5
+
+[[rule]]
+scope = "onset"
+canonical = "py"
+variants = ["pr"]
+penalty = 0.5
+note = "pran for ပြန်"
+
+[[rule]]
+scope = "onset"
+canonical = "phy"
+variants = ["phr"]
+penalty = 0.5
+
+[[rule]]
+scope = "onset"
+canonical = "by"
+variants = ["br"]
+penalty = 0.5
+
+[[rule]]
+scope = "onset"
+canonical = "my"
+variants = ["mr"]
+penalty = 0.5
+note = "mran for မြန်"
 
 [[rule]]
 scope = "onset"
@@ -235,8 +302,33 @@ note = "ar/a"
 
 [[rule]]
 scope = "rime"
+canonical = "ar"
+variants = ["arr"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "ar"
+variants = ["r"]
+penalty = 0.5
+note = "lr for လား; r is also the ရ onset and medial r"
+
+[[rule]]
+scope = "rime"
 canonical = "ay"
 variants = ["ae", "e", "ei"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "ay"
+variants = ["aye"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "ay"
+variants = ["ey"]
 penalty = 0.5
 
 [[rule]]
@@ -247,15 +339,40 @@ penalty = 0.5
 
 [[rule]]
 scope = "rime"
+canonical = "al"
+variants = ["ell"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "al"
+variants = ["l"]
+penalty = 0.5
+note = "tl for တယ်; l is also the လ onset"
+
+[[rule]]
+scope = "rime"
 canonical = "u"
 variants = ["oo"]
 penalty = 0.3
 
 [[rule]]
 scope = "rime"
+canonical = "u"
+variants = ["ue", "uu"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
 canonical = "i"
 variants = ["ee"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "i"
+variants = ["ii"]
+penalty = 0.5
 
 [[rule]]
 scope = "rime"
@@ -278,9 +395,33 @@ note = "စဝ် typed sao"
 
 [[rule]]
 scope = "rime"
+canonical = "aw"
+variants = ["aww"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "aw"
+variants = ["ow", "ort"]
+penalty = 0.6
+
+[[rule]]
+scope = "rime"
 canonical = "ein"
 variants = ["ain", "eain"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "ein"
+variants = ["einn"]
+penalty = 0.4
+
+[[rule]]
+scope = "rime"
+canonical = "ein"
+variants = ["ainn"]
+penalty = 0.5
 
 [[rule]]
 scope = "rime"
@@ -290,9 +431,27 @@ penalty = 0.5
 
 [[rule]]
 scope = "rime"
+canonical = "eik"
+variants = ["ake"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "eik"
+variants = ["ape"]
+penalty = 0.6
+
+[[rule]]
+scope = "rime"
 canonical = "ote"
 variants = ["oke", "ok", "ot"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "ote"
+variants = ["oat"]
+penalty = 0.4
 
 [[rule]]
 scope = "rime"
@@ -317,9 +476,28 @@ note = "lowk for လောက်"
 
 [[rule]]
 scope = "rime"
+canonical = "auk"
+variants = ["aunt"]
+penalty = 0.6
+note = "yaunt for ရောက်"
+
+[[rule]]
+scope = "rime"
 canonical = "one"
 variants = ["on", "oun"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "one"
+variants = ["ohn"]
+penalty = 0.4
+
+[[rule]]
+scope = "rime"
+canonical = "one"
+variants = ["ome"]
+penalty = 0.6
 
 [[rule]]
 scope = "rime"
@@ -335,9 +513,33 @@ penalty = 0.5
 
 [[rule]]
 scope = "rime"
+canonical = "aing"
+variants = ["ime"]
+penalty = 0.6
+
+[[rule]]
+scope = "rime"
 canonical = "aung"
 variants = ["aun"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "aung"
+variants = ["oung"]
+penalty = 0.4
+
+[[rule]]
+scope = "rime"
+canonical = "aung"
+variants = ["aungg"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "aung"
+variants = ["ong"]
+penalty = 0.6
 
 [[rule]]
 scope = "rime"
@@ -359,9 +561,45 @@ penalty = 0.3
 
 [[rule]]
 scope = "rime"
+canonical = "an"
+variants = ["ann"]
+penalty = 0.4
+
+[[rule]]
+scope = "rime"
 canonical = "in"
 variants = ["ing"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "in"
+variants = ["inn"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "in"
+variants = ["yn", "ynn"]
+penalty = 0.6
+
+[[rule]]
+scope = "rime"
+canonical = "un"
+variants = ["oon"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "ut"
+variants = ["oot"]
+penalty = 0.4
+
+[[rule]]
+scope = "rime"
+canonical = "ut"
+variants = ["ook"]
+penalty = 0.6
 
 # Whole syllables: very common particles, cheaper than adding up onset and rime rules
 

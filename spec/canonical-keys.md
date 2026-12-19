@@ -14,6 +14,8 @@ are listed in `review-list.md`.
 - A syllable key is its onset key plus its rime key: ကျော = `ky` + `aw` = `kyaw`.
 - A word key is its syllable keys joined with nothing between them:
   မင်္ဂလာပါ = `min` + `ga` + `lar` + `par` = `mingalarpar`.
+- Three or more of the same letter in a row count as two: the engine reads typed `lrrr` as
+  `lrr`, and `tools/build_dict.py` writes the key of ကယ်လ်လိုရီ as `kalloyi`, not `kallloyi`.
 - Priority: Word exceptions, then Syllables, then Consonants/Medials + Rimes.
 - When several Myanmar spellings share a key, the first row is the default spelling
   used by the syllable fallback.
