@@ -1,0 +1,32 @@
+[package]
+name = "engine-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+repository = "https://github.com/zeyarwinthu/myanglish"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1.5", features = ["derive"] }
+engine = { path = "../engine" }
+libfuzzer-sys = "0.4"
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "keys"
+path = "fuzz_targets/keys.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ops"
+path = "fuzz_targets/ops.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,6 @@
+# Known spelling errors in the source word list, fixed by tools/build_dict.py before romanizing.
+# The fixed word's count is merged into the correct word.
+# wrong<TAB>right
+၄င်း	၎င်း
+ဥက္ကဌ	ဥက္ကဋ္ဌ
+ရီးယဲယ်	ရီးယဲလ်

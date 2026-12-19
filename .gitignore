@@ -1,0 +1,21 @@
+target/
+data/raw/
+experiments/
+*.log
+.venv/
+__pycache__/
+data/dict.tsv
+data/dict-review.tsv
+data/pairs.tsv
+data/syllables.tsv
+data/dict-*/
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/
+# Private: real test set from friends (never publish)
+data/testset.tsv
+data/private/
+# Claude Code local settings
+.claude/settings.local.json
+# Local working log (kept out of the public repository)
+docs/commit-log.md

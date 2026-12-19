@@ -1,0 +1,5 @@
+# Tokens in the source word list that are not words. tools/build_dict.py drops them.
+# One token per line.
+ကကျွန်ုပ်
+ခ်ခ်
+မ်

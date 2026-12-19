@@ -1,0 +1,393 @@
+# Spelling-variant rules, applied when the engine looks up typed Myanglish.
+#
+# Each rule maps typed spellings to canonical keys from canonical-keys.md, at a penalty.
+# scope:     "onset", "rime" or a whole "syllable".
+# variants:  the spellings in the rule.
+# canonical: optional. If set, every variant maps one way to this canonical key.
+#            If not set, the rule is symmetric: any variant can stand for any other
+#            variant that is a canonical key.
+# penalty:   cost in log-probability units, multiplied by scoring.lambda.
+#            Penalties of rules used for one path add up.
+# Rules do not chain: each typed onset, rime or syllable uses at most one rule.
+# All rules are drafts: NEEDS REVIEW.
+#
+# scoring.pair_weight: share of the word-pair probability P(word | previous word) when it is
+#            mixed with the word's own probability (0 ignores pairs; must be below 1).
+#            Used only when a pairs.tsv sits next to the dictionary.
+# scoring.syllable_weight: weight of ln((count + 1) / (top count + 1)) for each fallback
+#            syllable, from syllables.tsv next to the dictionary (how many dictionary words use
+#            the syllable key as their first syllable, or later in the word; the engine uses
+#            the first column for a syllable at the start of the input). It makes common splits
+#            win, e.g. min|ga over mi|nga.
+# scoring.vowel_start_penalty: extra cost of a fallback syllable with no consonant (အ...)
+#            after the start of the input, so a typed consonant goes to the next syllable:
+#            min|ga|lar, not ming|a|lar.
+# scoring.prefix_penalty: cost of offering a word whose key only starts with what was typed
+#            (the last syllable is still being typed), e.g. "mingalarp" -> မင်္ဂလာပါ. Such a
+#            word only finishes the syllable being typed; a word that adds more syllables
+#            ("kyaw" -> ကျော်နိုင်) is offered after the exact matches, never inside a phrase.
+# scoring.piece_penalty: cost of each piece (word, fallback syllable or raw letter) in a
+#            path, so fewer, longer pieces win. 0 turns it off.
+# scoring.fallback_share: when a full candidate has at least this share of its letters in
+#            fallback syllables, raw letters or one-letter pieces, the best first word is
+#            listed before it. 0 turns it off.
+# piece_penalty and fallback_share are 0 in dictionary folders built before they existed.
+
+[scoring]
+lambda = 1.0
+fallback_penalty = 12.0
+raw_letter_penalty = 20.0
+user_weight = 1.0
+pair_weight = 0.5
+syllable_weight = 1.0
+vowel_start_penalty = 2.0
+prefix_penalty = 2.0
+piece_penalty = 0.0
+fallback_share = 0.5
+
+# Onsets
+
+[[rule]]
+scope = "onset"
+variants = ["ky", "gy"]
+penalty = 0.5
+note = "ကြီး is often typed gyi"
+
+[[rule]]
+scope = "onset"
+variants = ["ky", "ch"]
+penalty = 1.0
+
+[[rule]]
+scope = "onset"
+variants = ["ch", "gy"]
+penalty = 1.0
+
+[[rule]]
+scope = "onset"
+canonical = "ky"
+variants = ["j"]
+penalty = 0.7
+note = "jay zu for ကျေးဇူး"
+
+[[rule]]
+scope = "onset"
+canonical = "gy"
+variants = ["j"]
+penalty = 0.5
+
+[[rule]]
+scope = "onset"
+variants = ["k", "g"]
+penalty = 0.7
+note = "voicing"
+
+[[rule]]
+scope = "onset"
+variants = ["p", "b"]
+penalty = 0.7
+note = "voicing"
+
+[[rule]]
+scope = "onset"
+variants = ["t", "d"]
+penalty = 0.7
+note = "voicing"
+
+[[rule]]
+scope = "onset"
+variants = ["s", "z"]
+penalty = 0.7
+note = "voicing"
+
+[[rule]]
+scope = "onset"
+variants = ["py", "by"]
+penalty = 0.7
+note = "voicing"
+
+[[rule]]
+scope = "onset"
+canonical = "s"
+variants = ["hs"]
+penalty = 0.3
+note = "formal spelling of ဆ"
+
+[[rule]]
+scope = "onset"
+variants = ["th", "t"]
+penalty = 1.0
+note = "သူ typed tu"
+
+[[rule]]
+scope = "onset"
+variants = ["ph", "p"]
+penalty = 0.7
+
+[[rule]]
+scope = "onset"
+variants = ["phy", "py"]
+penalty = 0.7
+
+[[rule]]
+scope = "onset"
+variants = ["ht", "t"]
+penalty = 0.7
+
+[[rule]]
+scope = "onset"
+variants = ["kh", "k"]
+penalty = 0.7
+
+[[rule]]
+scope = "onset"
+canonical = "y"
+variants = ["r"]
+penalty = 0.5
+note = "ရ typed r"
+
+[[rule]]
+scope = "onset"
+canonical = "dy"
+variants = ["j"]
+penalty = 0.7
+note = "ဒြ typed j"
+
+[[rule]]
+scope = "onset"
+canonical = "dy"
+variants = ["dr"]
+penalty = 0.5
+note = "ဒြ typed dr (ဒြာဝိဒိယန်)"
+
+[[rule]]
+scope = "onset"
+canonical = "tr"
+variants = ["ty"]
+penalty = 0.5
+note = "တြ typed ty"
+
+[[rule]]
+scope = "onset"
+variants = ["hm", "m"]
+penalty = 0.7
+note = "ha-hto often not typed: mar for မှာ"
+
+[[rule]]
+scope = "onset"
+variants = ["hn", "n"]
+penalty = 0.7
+
+[[rule]]
+scope = "onset"
+variants = ["hl", "l"]
+penalty = 0.7
+
+[[rule]]
+scope = "onset"
+canonical = "hm"
+variants = ["mh"]
+penalty = 0.3
+note = "ha-hto typed after the letter: mhar for မှာ"
+
+[[rule]]
+scope = "onset"
+canonical = "hn"
+variants = ["nh"]
+penalty = 0.3
+note = "nhin for နှင်း"
+
+[[rule]]
+scope = "onset"
+canonical = "hl"
+variants = ["lh"]
+penalty = 0.3
+note = "lha for လှ"
+
+[[rule]]
+scope = "onset"
+canonical = "hng"
+variants = ["ngh"]
+penalty = 0.3
+note = "nghar for ငှား"
+
+[[rule]]
+scope = "onset"
+canonical = "hny"
+variants = ["nyh"]
+penalty = 0.3
+note = "nyhi for ညှိ"
+
+[[rule]]
+scope = "onset"
+canonical = "hw"
+variants = ["wh"]
+penalty = 0.3
+note = "whet for ဝှက်"
+
+# Rimes
+
+[[rule]]
+scope = "rime"
+variants = ["ar", "a", "ah"]
+penalty = 0.5
+note = "ar/a"
+
+[[rule]]
+scope = "rime"
+canonical = "ay"
+variants = ["ae", "e", "ei"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "al"
+variants = ["ae", "e", "eh", "el"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "u"
+variants = ["oo"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "i"
+variants = ["ee"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "o"
+variants = ["oe", "oh"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "aw"
+variants = ["or"]
+penalty = 0.7
+
+[[rule]]
+scope = "rime"
+canonical = "aw"
+variants = ["ao"]
+penalty = 0.5
+note = "စဝ် typed sao"
+
+[[rule]]
+scope = "rime"
+canonical = "ein"
+variants = ["ain", "eain"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "eik"
+variants = ["ate", "eit"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "ote"
+variants = ["oke", "ok", "ot"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "auk"
+variants = ["out"]
+penalty = 0.3
+note = "lout, nout, yout for လောက်, နောက်, ရောက် (ok/oke stay with ote)"
+
+[[rule]]
+scope = "rime"
+canonical = "auk"
+variants = ["ouk", "aut"]
+penalty = 0.4
+note = "louk, laut for လောက်"
+
+[[rule]]
+scope = "rime"
+canonical = "auk"
+variants = ["owk"]
+penalty = 0.5
+note = "lowk for လောက်"
+
+[[rule]]
+scope = "rime"
+canonical = "one"
+variants = ["on", "oun"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "ite"
+variants = ["ike", "aik"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "aing"
+variants = ["ine", "ai"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "aung"
+variants = ["aun"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "et"
+variants = ["ek"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "at"
+variants = ["ap"]
+penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "an"
+variants = ["am"]
+penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "in"
+variants = ["ing"]
+penalty = 0.3
+
+# Whole syllables: very common particles, cheaper than adding up onset and rime rules
+
+[[rule]]
+scope = "syllable"
+canonical = "tal"
+variants = ["tae", "te", "de", "dal"]
+penalty = 0.2
+note = "tal/tae/de for တယ်"
+
+[[rule]]
+scope = "syllable"
+canonical = "mal"
+variants = ["mae", "me"]
+penalty = 0.2
+
+[[rule]]
+scope = "syllable"
+canonical = "par"
+variants = ["pa", "ba", "bar"]
+penalty = 0.2
+note = "ပါ"
+
+[[rule]]
+scope = "syllable"
+canonical = "nal"
+variants = ["nae", "ne"]
+penalty = 0.2
+note = "နဲ့"

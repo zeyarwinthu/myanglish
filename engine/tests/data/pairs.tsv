@@ -1,0 +1,5 @@
+# Hand-made sample word pairs for tests, read with sample_dict.tsv. Counts are made up.
+# word1<TAB>word2<TAB>count
+ဒီ	နေ့	300
+ကောင်း	လား	400
+ကျေးဇူး	တင်	900
