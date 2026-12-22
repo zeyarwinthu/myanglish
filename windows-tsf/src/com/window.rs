@@ -244,7 +244,7 @@ fn create(module: HINSTANCE, class: &[u16]) -> Result<CandidateWindow> {
         SetWindowLongPtrW(
             hwnd,
             GWLP_USERDATA,
-            std::ptr::from_ref::<RefCell<Inner>>(&inner) as isize,
+            std::ptr::from_ref::<RefCell<Inner>>(&inner) as _,
         )
     };
     let corner = DWMWCP_ROUND;

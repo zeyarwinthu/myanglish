@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use windows::Win32::Foundation::{E_FAIL, ERROR_FILE_NOT_FOUND, HMODULE, RPC_E_CHANGED_MODE};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
@@ -8,8 +10,9 @@ use windows::Win32::System::LibraryLoader::{
     GetModuleFileNameW, GetModuleHandleExW,
 };
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
-    RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_SZ,
+    RRF_SUBKEY_WOW6464KEY, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW,
+    RegSetValueExW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::HKL;
 use windows::Win32::UI::TextServices::{
@@ -19,6 +22,8 @@ use windows::Win32::UI::TextServices::{
 use windows_core::{Error, PCWSTR, Result};
 
 use crate::ids::{CATEGORIES, CLSID, LANGID_MYANMAR, NAME, PROFILE, US_LAYOUT, braced};
+
+const INSTALL_KEY: &str = "SOFTWARE\\Myanglish";
 
 static ANCHOR: u8 = 0;
 
@@ -99,6 +104,34 @@ pub fn unregister() -> Result<()> {
         keep(&mut result, status.ok());
     }
     result
+}
+
+/// The dictionary folder the installer saved. The 32-bit DLL reads the same 64-bit key.
+pub fn installed_dictionary() -> Option<PathBuf> {
+    machine_string(INSTALL_KEY, "Dictionary").map(PathBuf::from)
+}
+
+fn machine_string(key: &str, value: &str) -> Option<String> {
+    let (key, value) = (wide(key), wide(value));
+    let mut data = vec![0u16; 32_768];
+    let mut size = (data.len() * size_of::<u16>()) as u32;
+    // SAFETY: both names are NUL-terminated; data is writable for size bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR(key.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            None,
+            Some(data.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if !status.is_ok() {
+        return None;
+    }
+    let text: Vec<u16> = data.into_iter().take_while(|&unit| unit != 0).collect();
+    String::from_utf16(&text).ok()
 }
 
 fn substitute_layout() -> HKL {
@@ -237,6 +270,15 @@ mod tests {
             unsafe { profiles.GetSubstituteKeyboardLayout(&CLSID, LANGID_MYANMAR, &PROFILE) }
                 .unwrap();
         assert_eq!(layout, substitute_layout());
+    }
+
+    #[test]
+    fn machine_strings_are_read_from_the_registry() {
+        let key = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+        let root = machine_string(key, "SystemRoot").unwrap();
+        assert!(root.eq_ignore_ascii_case(&std::env::var("SystemRoot").unwrap()));
+        assert_eq!(machine_string(key, "Myanglish does not exist"), None);
+        assert_eq!(machine_string("SOFTWARE\\Myanglish\\none", "x"), None);
     }
 
     #[test]

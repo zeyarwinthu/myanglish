@@ -62,7 +62,9 @@ space = "syllable"
 
 - `dict_path`: the full path of a folder made by `engine-cli build-dict`, in single quotes
   (in double quotes a backslash starts an escape). Without it Myanglish passes every key
-  through and the log says `config.toml has no dict_path`.
+  through and the log says `no dictionary in config.toml or from the installer`, unless the
+  installer saved a folder in `HKLM\SOFTWARE\Myanglish`, value `Dictionary` (64-bit view, also
+  for the 32-bit DLL). `dict_path` wins over it.
 - `toggle`: `"shift"` (default) switches Myanmar/English with a Shift tap; `"none"` turns
   that off.
 - `predictions`: `true` (default) shows the prediction list while you type; `false` shows
@@ -181,7 +183,7 @@ the CLSID. Then, without admin, add the keyboard:
 3. Switch keyboards with Win+Space.
 
 Check: open Notepad, pick Myanglish with Win+Space, and a line ending in
-`activate (client N, keyboard layout ...)` appears in today's log.
+`activate (version V, client N, keyboard layout ...)` appears in today's log.
 
 ## Step 3 test list
 

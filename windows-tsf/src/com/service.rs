@@ -14,6 +14,7 @@ use windows_core::{IUnknown, IUnknownImpl, Interface, Ref, implement};
 
 use super::composition::{Atoms, Work, register_atoms};
 use super::keysink::insert_shown;
+use super::register;
 use super::sta::Sta;
 use super::window::{CandidateWindow, List};
 use super::{Live, failed};
@@ -76,7 +77,8 @@ impl TextService_Impl {
         // SAFETY: a plain query of this thread's keyboard layout.
         let layout = unsafe { GetKeyboardLayout(0) };
         log::info(&format!(
-            "activate (client {client}, keyboard layout {:08X})",
+            "activate (version {}, client {client}, keyboard layout {:08X})",
+            env!("CARGO_PKG_VERSION"),
             layout.0.addr()
         ));
         let Some(thread_mgr) = thread_mgr else {
@@ -259,8 +261,10 @@ fn load() -> Option<(Engine, Toggle, Options)> {
         }
     };
     let options = config.options();
-    let Some(dict_path) = config.dict_path else {
-        log::info("activate: config.toml has no dict_path, keys pass through");
+    let Some(dict_path) = config.dictionary(register::installed_dictionary) else {
+        log::info(
+            "activate: no dictionary in config.toml or from the installer, keys pass through",
+        );
         return None;
     };
     let start = Instant::now();

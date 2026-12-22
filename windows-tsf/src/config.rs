@@ -121,6 +121,12 @@ impl Config {
         })
     }
 
+    pub fn dictionary(&self, installed: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
+        self.dict_path
+            .clone()
+            .or_else(|| installed().filter(|path| path.is_absolute()))
+    }
+
     pub fn options(&self) -> Options {
         Options {
             predictions: self.predictions,
@@ -208,6 +214,20 @@ toggle = "none"
             Some(Path::new(r"C:\Project\Myanglish\data\dict-2edb0d7d7dfa"))
         );
         assert_eq!(config.toggle, Toggle::None);
+    }
+
+    #[test]
+    fn the_installed_dictionary_is_used_without_a_dict_path() {
+        let installed = || Some(PathBuf::from(r"C:\Program Files\Myanglish\dict-1"));
+        let config = Config::default();
+        assert_eq!(config.dictionary(installed), installed());
+        assert_eq!(config.dictionary(|| None), None);
+        assert_eq!(config.dictionary(|| Some(PathBuf::from("dict-1"))), None);
+        let config = Config::parse(r"dict_path = 'C:\data\dict-2'").unwrap();
+        assert_eq!(
+            config.dictionary(installed).as_deref(),
+            Some(Path::new(r"C:\data\dict-2"))
+        );
     }
 
     #[test]
