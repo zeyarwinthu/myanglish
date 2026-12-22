@@ -1,0 +1,15 @@
+# English keys whose Latin comes first: typed as the whole input, the Latin as typed is
+# offered before the Myanmar word. Each must be a key in english-keys.tsv.
+# One key per line.
+tv
+km
+gdp
+bbc
+mr
+nasa
+asean
+email
+website
+online
+internet
+hello

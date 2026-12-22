@@ -5,8 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from build_dict import DEFAULT_INPUT, build, read_unigrams, top_words  # noqa: E402
-from myanglish_spec import ASAT, CANONICAL_KEYS_FILE, PLACEHOLDER, load_overrides, load_spec, read_tables  # noqa: E402
+from build_dict import DEFAULT_INPUT, build, read_unigrams, top_words, with_english_keys  # noqa: E402
+from myanglish_spec import (  # noqa: E402
+    ASAT, CANONICAL_KEYS_FILE, PLACEHOLDER, load_english_keys, load_overrides, load_spec, read_tables,
+)
 from romanize import WA, romanize, romanize_syllable  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -127,11 +129,11 @@ def render(rows, usage, failures, ranks, top, aliases=()):
             "",
             "## Loanwords and aliases",
             "",
-            f"Words among the top {top:,} that use a loanword final, and every word in `key-overrides.tsv`,",
-            "most frequent first. A word marked \"no alias yet\" has only its spelling key: give me an",
-            "English key for it, or leave it if it is not an English word.",
+            f"Words among the top {top:,} that use a loanword final, and every word in `key-overrides.tsv`",
+            "or `english-keys.tsv`, most frequent first. A word marked \"no alias yet\" has only its",
+            "spelling key: give me an English key for it, or leave it if it is not an English word.",
             "",
-            "| Count | Word | Spelling key | Keys in `key-overrides.tsv` |",
+            "| Count | Word | Spelling key | Keys in `key-overrides.tsv` and `english-keys.tsv` |",
             "| ---: | --- | --- | --- |",
         ]
         for count, word, key, keys in aliases:
@@ -181,7 +183,7 @@ def main(argv=None):
     rows = spec_rows(read_tables(Path(args.spec) / CANONICAL_KEYS_FILE))
     counts, _, _ = read_unigrams(input_path, args.spec)
     usage = usage_by_row(counts, spec, args.top)
-    overrides = load_overrides(args.spec)
+    overrides, _ = with_english_keys(load_overrides(args.spec), load_english_keys(args.spec), spec)
     _, failures, _ = build(counts, spec, args.top, overrides)
     ranks = {word: rank for rank, (word, _) in enumerate(top_words(counts, args.top), 1)}
     aliases = alias_rows(counts, spec, usage, overrides)

@@ -33,9 +33,9 @@ HEADER = (
 SPACES = re.compile(r"\s+")
 
 
-def split_for(myanmar):
+def split_for(myanmar, holdout_percent=HOLDOUT_PERCENT, rest="tune"):
     digest = hashlib.sha256(myanmar.replace(" ", "").encode("utf-8")).digest()
-    return "holdout" if int.from_bytes(digest[:4], "big") % 100 < HOLDOUT_PERCENT else "tune"
+    return "holdout" if int.from_bytes(digest[:4], "big") % 100 < holdout_percent else rest
 
 
 def myanmar_problem(text):
@@ -112,12 +112,12 @@ def read_csv(path):
         return rows
 
 
-def write_testset(path, rows, source):
+def write_testset(path, rows, source, header=HEADER):
     path = Path(path)
     tmp = path.with_name(path.name + ".tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write(HEADER.format(source=source))
+        f.write(header.format(source=source))
         for row in rows:
             f.write("\t".join(row) + "\n")
     os.replace(tmp, path)

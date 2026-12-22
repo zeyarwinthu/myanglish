@@ -1,0 +1,11 @@
+# Spoken keys: how formal written words are said, approved 2026-12-21 (review-list F4).
+# One word per line: word<TAB>key [key ...]
+# A word typed as one of these keys costs scoring.spoken_key_penalty, and it is never listed
+# first when the whole input is the key (tal stays တယ်). Unlike key-overrides.tsv, these keys
+# are not the word's own keys (thi, already သည်'s own key, is left out). Keys are lowercase a-z.
+# Words are normalized to NFC.
+သည်	tal di
+မည်	mal myi
+နှင့်	nae hnint
+၏	e yae
+သည့်	tae

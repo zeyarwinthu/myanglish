@@ -14,14 +14,16 @@ use crate::dict::{COMPLETION_TABLE_PREFIX, COMPLETION_TABLE_TOP, Dictionary, Ent
 use crate::error::{EngineError, read_file};
 use crate::pairs::{PAIRS_FILE, Pairs};
 use crate::rules::{VARIANT_RULES_FILE, Variants};
-use crate::spec::{CANONICAL_KEYS_FILE, Spec};
+use crate::spec::{
+    Aliases, CANONICAL_KEYS_FILE, ENGLISH_KEYS_FILE, EnglishKeys, KEEP_LATIN_FILE,
+    KEY_OVERRIDES_FILE, KeepLatin, SPOKEN_KEYS_FILE, Spec, SpokenKeys,
+};
 use crate::syllables::{SYLLABLES_FILE, Syllables};
 
 pub const KEYS_FILE: &str = "keys.fst";
 pub const WORDS_FILE: &str = "words.bin";
 pub const PAIRS_BIN_FILE: &str = "pairs.bin";
 pub const FORMAT_VERSION: u32 = 1;
-const OVERRIDES_FILE: &str = "key-overrides.tsv";
 
 const HEADER_LEN: usize = 40;
 const HEADER_CRC_AT: usize = 36;
@@ -40,6 +42,10 @@ const SPEC_TEXT: u32 = 8;
 const RULES_TEXT: u32 = 9;
 const SHORT_INDEX: u32 = 10;
 const SHORT_POSTINGS: u32 = 11;
+const OVERRIDES_TEXT: u32 = 12;
+const SPOKEN_TEXT: u32 = 13;
+const ENGLISH_TEXT: u32 = 14;
+const KEEP_LATIN_TEXT: u32 = 15;
 const PAIR_INDEX: u32 = 1;
 const PAIR_SECONDS: u32 = 2;
 const PAIR_VALUES: u32 = 3;
@@ -290,6 +296,10 @@ pub(crate) struct Loaded {
     pub(crate) syllables: Syllables,
     pub(crate) spec: Spec,
     pub(crate) variants: Variants,
+    pub(crate) aliases: Aliases,
+    pub(crate) spoken: SpokenKeys,
+    pub(crate) english: EnglishKeys,
+    pub(crate) keep_latin: KeepLatin,
 }
 
 pub(crate) fn open(dir: &Path) -> Result<Loaded, EngineError> {
@@ -400,6 +410,27 @@ fn load(
     )?;
     let variants = Variants::parse(sections.text(wp, RULES_TEXT, "rules", &words_path)?, &spec)
         .map_err(|message| bundled_error(&words_path, VARIANT_RULES_FILE, 0, &message))?;
+    let aliases =
+        Aliases::parse(sections.optional_text(wp, OVERRIDES_TEXT, "key overrides", &words_path)?)
+            .map_err(|(line, message)| {
+            bundled_error(&words_path, KEY_OVERRIDES_FILE, line, &message)
+        })?;
+    let spoken =
+        SpokenKeys::parse(sections.optional_text(wp, SPOKEN_TEXT, "spoken keys", &words_path)?)
+            .map_err(|(line, message)| {
+                bundled_error(&words_path, SPOKEN_KEYS_FILE, line, &message)
+            })?;
+    let english = EnglishKeys::parse(sections.optional_text(
+        wp,
+        ENGLISH_TEXT,
+        "English keys",
+        &words_path,
+    )?)
+    .map_err(|(line, message)| bundled_error(&words_path, ENGLISH_KEYS_FILE, line, &message))?;
+    let keep_latin = sections
+        .optional_text(wp, KEEP_LATIN_TEXT, "keep-Latin keys", &words_path)
+        .map(|text| KeepLatin::parse(text, &english))
+        .unwrap_or_default();
 
     let keys_map = Map::new(Payload(keys.1))
         .map_err(|e| data_error(&keys.0, &format!("not a valid key index: {e}")))?;
@@ -448,6 +479,10 @@ fn load(
         syllables,
         spec,
         variants,
+        aliases,
+        spoken,
+        english,
+        keep_latin,
     })
 }
 
@@ -547,6 +582,20 @@ impl Sections {
             ));
         }
         Ok(range)
+    }
+
+    fn optional_text<'a>(
+        &self,
+        payload: &'a [u8],
+        tag: u32,
+        name: &str,
+        path: &Path,
+    ) -> Result<&'a str, EngineError> {
+        if self.0.iter().any(|(t, _)| *t == tag) {
+            self.text(payload, tag, name, path)
+        } else {
+            Ok("")
+        }
     }
 
     fn text<'a>(
@@ -651,16 +700,40 @@ pub fn build(dict_path: &Path, spec_dir: &Path) -> Result<Built, EngineError> {
     let spec = Spec::load(spec_dir)?;
     let rules_text = read_file(&spec_dir.join(VARIANT_RULES_FILE))?;
     Variants::load(spec_dir, &spec)?;
-    let overrides_path = spec_dir.join(OVERRIDES_FILE);
-    let overrides_crc = if overrides_path.is_file() {
-        let bytes = fs::read(&overrides_path).map_err(|source| EngineError::Io {
-            path: overrides_path.clone(),
-            source,
-        })?;
-        format!("{:08x}", crc32(&bytes))
+    let overrides_path = spec_dir.join(KEY_OVERRIDES_FILE);
+    let (overrides_text, overrides_crc) = if overrides_path.is_file() {
+        let text = read_file(&overrides_path)?;
+        let crc = format!("{:08x}", crc32(text.as_bytes()));
+        (text, crc)
     } else {
-        "none".to_string()
+        (String::new(), "none".to_string())
     };
+    Aliases::load(spec_dir)?;
+    let spoken_path = spec_dir.join(SPOKEN_KEYS_FILE);
+    let spoken_text = if spoken_path.is_file() {
+        read_file(&spoken_path)?
+    } else {
+        String::new()
+    };
+    SpokenKeys::load(spec_dir)?;
+    let english_path = spec_dir.join(ENGLISH_KEYS_FILE);
+    let english_text = if english_path.is_file() {
+        read_file(&english_path)?
+    } else {
+        String::new()
+    };
+    let english = EnglishKeys::load(spec_dir)?;
+    let keep_path = spec_dir.join(KEEP_LATIN_FILE);
+    let keep_text = if keep_path.is_file() {
+        read_file(&keep_path)?
+    } else {
+        String::new()
+    };
+    KeepLatin::check(&keep_text, &english).map_err(|(line, message)| EngineError::Spec {
+        path: keep_path,
+        line,
+        message,
+    })?;
 
     let too_big = |what: &str| {
         data_error(
@@ -766,6 +839,10 @@ pub fn build(dict_path: &Path, spec_dir: &Path) -> Result<Built, EngineError> {
         (RULES_TEXT, rules_text.into_bytes()),
         (SHORT_INDEX, short_index),
         (SHORT_POSTINGS, short_postings),
+        (OVERRIDES_TEXT, overrides_text.into_bytes()),
+        (SPOKEN_TEXT, spoken_text.into_bytes()),
+        (ENGLISH_TEXT, english_text.into_bytes()),
+        (KEEP_LATIN_TEXT, keep_text.into_bytes()),
     ];
     let pairs_sections = vec![
         (PAIR_INDEX, index),
@@ -987,6 +1064,82 @@ mod tests {
         assert_eq!(loaded.pairs.log_prob(nay, di), None);
         assert_eq!(loaded.pairs.log_prob(9999, di), None);
         assert!(loaded.spec.is_onset("ky"));
+        let (_, spec_dir) = sample();
+        let aliases = Aliases::load(&spec_dir).unwrap();
+        for key in ["p", "br", "ll", "kyanaw", "newyork"] {
+            assert!(!aliases.words(key).is_empty(), "{key}");
+            assert_eq!(loaded.aliases.words(key), aliases.words(key), "{key}");
+        }
+        let english = EnglishKeys::load(&spec_dir).unwrap();
+        for key in ["liverpool", "company", "tv"] {
+            assert!(!english.words(key).is_empty(), "{key}");
+            assert_eq!(loaded.english.words(key), english.words(key), "{key}");
+        }
+        assert!(loaded.keep_latin.contains("tv"));
+        assert!(!loaded.keep_latin.contains("company"));
+        let spoken = SpokenKeys::load(&spec_dir).unwrap();
+        for key in ["tal", "e"] {
+            assert!(!spoken.words(key).is_empty(), "{key}");
+            assert_eq!(loaded.spoken.words(key), spoken.words(key), "{key}");
+        }
+    }
+
+    fn change_word_sections(files: &mut [Vec<u8>], change: impl FnOnce(&mut Vec<(u32, Vec<u8>)>)) {
+        let words = files.get_mut(1).unwrap();
+        let build_id = read_u64(words, 16).unwrap();
+        let payload = words.get(HEADER_LEN..).unwrap().to_vec();
+        let table = Sections::parse(&payload, Path::new(WORDS_FILE)).unwrap();
+        let mut sections: Vec<(u32, Vec<u8>)> = table
+            .0
+            .iter()
+            .map(|(tag, range)| (*tag, payload.get(range.clone()).unwrap().to_vec()))
+            .collect();
+        change(&mut sections);
+        *words = with_header(WORDS_MAGIC, build_id, &join_sections(&sections));
+    }
+
+    #[test]
+    fn sections_this_engine_does_not_know_are_skipped() {
+        let mut files = built_files();
+        change_word_sections(&mut files, |sections| {
+            sections.push((16, b"a section from a newer engine".to_vec()));
+            sections.push((99, vec![0xff; 8]));
+        });
+        let loaded = open_files(files).unwrap();
+        assert!(loaded.keep_latin.contains("tv"));
+        assert!(!loaded.english.words("company").is_empty());
+    }
+
+    #[test]
+    fn a_folder_without_english_keys_loads_with_none() {
+        let mut files = built_files();
+        change_word_sections(&mut files, |sections| {
+            sections.retain(|(tag, _)| *tag != ENGLISH_TEXT && *tag != KEEP_LATIN_TEXT);
+        });
+        let loaded = open_files(files).unwrap();
+        assert!(loaded.english.is_empty() && loaded.keep_latin.is_empty());
+        assert!(!loaded.aliases.words("kyanaw").is_empty());
+    }
+
+    #[test]
+    fn a_keep_latin_key_that_is_not_an_english_key_fails_the_build() {
+        let (dict, spec) = sample();
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/test-binary-keep-latin");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for name in [CANONICAL_KEYS_FILE, VARIANT_RULES_FILE, ENGLISH_KEYS_FILE] {
+            fs::copy(spec.join(name), dir.join(name)).unwrap();
+        }
+        fs::write(dir.join(KEEP_LATIN_FILE), "tv\nnotakey\n").unwrap();
+        let err = build(&dict, &dir).err().unwrap().to_string();
+        assert!(
+            err.contains(KEEP_LATIN_FILE) && err.contains(":2:") && err.contains("notakey"),
+            "{err}"
+        );
+        fs::write(dir.join(KEEP_LATIN_FILE), "tv\n").unwrap();
+        assert!(build(&dict, &dir).is_ok());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

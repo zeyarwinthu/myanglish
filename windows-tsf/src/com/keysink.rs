@@ -257,20 +257,23 @@ fn run(engine: &mut Engine, step: &mut Step, action: Action) -> (bool, Option<Wo
                 }),
             )
         }
-        Action::Accept => {
-            if std::mem::take(step) != Step::Typing {
-                let index = engine.state().selected;
-                (true, Some(commit_at(engine, index)))
-            } else {
-                (
-                    true,
-                    Some(Work {
-                        commit: engine.commit_raw(),
-                        shown: String::new(),
-                        converted: 0,
-                    }),
-                )
-            }
+        Action::Accept if !engine.state().candidates.is_empty() => {
+            let index = match std::mem::take(step) {
+                Step::Typing => 0,
+                Step::Word | Step::List => engine.state().selected,
+            };
+            (true, Some(commit_at(engine, index)))
+        }
+        Action::Accept | Action::AcceptLatin => {
+            *step = Step::Typing;
+            (
+                true,
+                Some(Work {
+                    commit: engine.commit_raw(),
+                    shown: String::new(),
+                    converted: 0,
+                }),
+            )
         }
         Action::Escape => {
             if std::mem::take(step) != Step::Typing {
@@ -427,11 +430,31 @@ mod tests {
     impl TestEngine {
         fn new(name: &str) -> TestEngine {
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            TestEngine::open(name, root.join("../engine/tests/data/sample_dict.tsv"))
+        }
+
+        fn latin(name: &str) -> TestEngine {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            let dir = root.join(format!("../target/test-tsf-{name}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            let dict = dir.join("dict.tsv");
+            std::fs::write(
+                &dict,
+                "konepani\tကုမ္ပဏီ\t3253\ncompany\tကုမ္ပဏီ\t3253\ntibwi\tတီဗွီ\t167\ntv\tတီဗွီ\t167\n",
+            )
+            .unwrap();
+            let t = TestEngine::open(name, dict);
+            let _ = std::fs::remove_dir_all(&dir);
+            t
+        }
+
+        fn open(name: &str, dict_path: PathBuf) -> TestEngine {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
             let user_path = std::env::temp_dir()
                 .join(format!("myanglish-tsf-{name}-{}.tsv", std::process::id()));
             let _ = std::fs::remove_file(&user_path);
             let engine = Engine::new(EngineConfig {
-                dict_path: root.join("../engine/tests/data/sample_dict.tsv"),
+                dict_path,
                 spec_dir: root.join("../spec"),
                 user_path: user_path.clone(),
             })
@@ -568,10 +591,67 @@ mod tests {
     }
 
     #[test]
-    fn enter_inserts_the_latin_until_a_word_is_shown() {
+    fn enter_inserts_word_one_and_shift_enter_the_latin() {
         let mut t = TestEngine::new("enter");
         t.type_text("tin");
-        assert_eq!(t.run(Action::Accept), (true, work("tin", "")));
+        let first = t.candidates()[0].clone();
+        assert_eq!(t.run(Action::Accept), (true, work(&first, "")));
+        t.type_text("tin");
+        assert_eq!(t.run(Action::AcceptLatin), (true, work("tin", "")));
+        assert_eq!(t.step, Step::Typing);
+    }
+
+    #[test]
+    fn an_english_key_offers_the_latin_on_key_two() {
+        let mut t = TestEngine::latin("latin-two");
+        t.type_text("company");
+        assert_eq!(t.candidates()[..2], ["ကုမ္ပဏီ", "company"]);
+        assert_eq!(t.run(Action::Pick(2)), (true, work("company", "")));
+        assert!(!composing(&t.engine));
+    }
+
+    #[test]
+    fn tv_space_enter_inserts_the_latin_as_shift_enter_would() {
+        let mut t = TestEngine::latin("latin-first");
+        t.type_text("tv ");
+        assert_eq!(t.run(Action::Accept), (true, work("tv ", "")));
+        t.type_text("tv ");
+        assert_eq!(t.run(Action::AcceptLatin), (true, work("tv ", "")));
+        t.type_text("tv");
+        assert_eq!(t.run(Action::Accept), (true, work("tv", "")));
+    }
+
+    #[test]
+    fn a_space_keeps_the_phrase_open_and_enter_inserts_all_of_it() {
+        let mut t = TestEngine::new("syllable");
+        assert_eq!(
+            t.type_text("kyay zu tin par tal"),
+            work("", "kyay zu tin par tal")
+        );
+        assert_eq!(t.step, Step::Typing);
+        assert_eq!(t.candidates()[0], "ကျေးဇူးတင်ပါတယ်");
+        assert_eq!(t.run(Action::Accept), (true, work("ကျေးဇူးတင်ပါတယ်", "")));
+        assert!(!composing(&t.engine));
+        t.type_text("kyay zu tin par tal");
+        assert_eq!(t.type_text("."), work("ကျေးဇူးတင်ပါတယ်။", ""));
+    }
+
+    #[test]
+    fn a_part_word_takes_the_space_after_it() {
+        let mut t = TestEngine::new("partspace");
+        t.type_text("kyay zu tin");
+        let count = t.candidates().len();
+        let mut shown = t.run(Action::Focus);
+        let mut found = false;
+        for _ in 0..count {
+            if shown == (true, word("ကျေးဇူးtin", "ကျေးဇူး")) {
+                found = true;
+                break;
+            }
+            shown = t.run(Action::Next);
+        }
+        assert!(found);
+        assert_eq!(t.run(Action::Accept), (true, work("ကျေးဇူး", "tin")));
     }
 
     #[test]

@@ -260,6 +260,11 @@ Phase 3 backlog:
   (`:` for း, `'` for ့). Deferred on 2026-12-20: a hint that ends the word (kyay:zu → ကျေး +
   ဇူ…) is worse than no hint. Until then `'` stays a literal apostrophe and `:` is passed to
   the app.
+- Remember Latin picks: when someone picks the Latin candidate of an English key (company →
+  "company"), offer the Latin first next time. Needs a new kind of user-file line (version
+  3). Deferred on 2026-12-21.
+- Latin words inside a phrase (e.g. `email poh`): today a phrase gets no Latin candidate, so
+  the English word must be picked before the rest is typed. Deferred on 2026-12-21.
 
 ## Repo layout and tooling
 

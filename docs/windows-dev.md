@@ -4,9 +4,12 @@ Status: Phase 2, step 5 (gate open: Notepad and Chrome pass; Word is still to be
 The DLL registers a Myanmar keyboard profile. When an app turns it
 on, it loads the dictionary named in `config.toml` and takes the keys: the Latin you type
 stays in the document as a composition, with a prediction list of Myanmar words under it.
-As in the Microsoft Japanese IME, the first Space puts word 1 in the text and closes the
-list, the second Space opens the list on word 2, and further Spaces step through it; Enter
-or the next letter insert the word. While you type, the Latin has a dotted underline; a word
+Space is a syllable break: the phrase stays open and converts as a whole, and Enter inserts
+word 1 (Shift+Enter inserts the Latin). Tab, Down or Up enter the list, and 1–9 pick from it.
+With `space = "convert"` Space works as in the Microsoft Japanese IME instead: the first
+Space puts word 1 in the text and closes the list, the second Space opens the list on word
+2, and further Spaces step through it; Enter or the next letter insert the word. While you
+type, the Latin has a dotted underline; a word
 from the list has a thick solid one (the app draws it, so the look can differ by app). If the
 focus leaves the word, what is shown is inserted. Punctuation and digits can be set in
 `config.toml`.
@@ -54,6 +57,7 @@ toggle = "shift"
 predictions = true
 punctuation = "myanmar"
 digits = "latin"
+space = "syllable"
 ```
 
 - `dict_path`: the full path of a folder made by `engine-cli build-dict`, in single quotes
@@ -62,11 +66,14 @@ digits = "latin"
 - `toggle`: `"shift"` (default) switches Myanmar/English with a Shift tap; `"none"` turns
   that off.
 - `predictions`: `true` (default) shows the prediction list while you type; `false` shows
-  no list until the second Space.
+  no list until you step to word 2 (Down, or the second Space with `space = "convert"`).
 - `punctuation`: `"myanmar"` (default) turns `.` and `,` into ။ and ၊; `"latin"` types them
   as they are.
 - `digits`: `"latin"` (default) types 0–9 as they are; `"myanmar"` types ၀–၉ (number pad
   too). In an open list, 1–9 still pick a word.
+- `space`: `"syllable"` (default) makes Space a syllable break inside the phrase, and Enter
+  inserts word 1; `"convert"` makes Space show word 1 and then step through the list, and
+  Enter insert the Latin while typing (the Microsoft Japanese IME way).
 
 Create it from PowerShell (a UTF-8 BOM is fine):
 
@@ -83,23 +90,25 @@ On success the log has `dictionary loaded: <n> words in <ms> ms`.
 
 ## Keys
 
-A word goes through up to three states, as in the Microsoft Japanese IME:
+A word goes through up to three states:
 
 - **Typing**: the text shows the Latin; the prediction list shows under it with nothing
   highlighted.
-- **Word 1**: after the first Space, the text shows word 1 and the list is closed.
-- **List**: after the second Space, or Tab/Down/Up while typing, the list is open and the
-  text shows the highlighted word.
+- **Word 1**: with `space = "convert"`, after the first Space, the text shows word 1 and the
+  list is closed. (With `predictions = false`, Down and Up also lead here.)
+- **List**: after Tab/Down/Up while typing (or the second Space with `space = "convert"`),
+  the list is open and the text shows the highlighted word.
 
 | Key | Typing | Word 1 | List | Not in a word |
 | --- | --- | --- | --- | --- |
 | a–z, `'` | go into the word (Shift+letter as lowercase) | insert the word, then start a new one | the same | a–z start a word; `'` is typed as it is |
-| Space, Shift+Space | show word 1 (the list closes) | open the list on word 2 | Space: next word; Shift+Space: previous word | typed as they are |
+| Space, Shift+Space | a syllable break: goes into the phrase, which stays open (`space = "convert"`: show word 1, the list closes) | open the list on word 2 | Space: next word; Shift+Space: previous word | typed as they are |
 | Down | enters the list on word 1 | opens the list on word 2 | next word | typed as it is |
 | Up | enters the list on word 1 | opens the list on the last word | previous word | typed as it is |
 | Tab, Shift+Tab | enter the list on word 1 | insert the word, then do their usual job | Tab: next word; Shift+Tab: previous word | typed as they are |
 | 1–9 | insert the Latin, then type the digit | insert the word, then type the digit | insert that word from the page | typed as they are |
-| Enter | inserts the Latin | inserts the word | inserts the highlighted word | typed as it is |
+| Enter | inserts word 1 (`space = "convert"`: inserts the Latin) | inserts the word | inserts the highlighted word | typed as it is |
+| Shift+Enter | inserts the Latin | inserts the word | inserts the highlighted word | typed as it is |
 | Esc | clears the word | back to the Latin | back to the Latin | typed as it is |
 | Backspace | deletes the last letter | back to the Latin minus its last letter | the same | typed as it is |
 | Left/Right, Home/End, PageUp/PageDown, Insert, Delete | ignored | ignored | ignored | typed as they are |
@@ -117,7 +126,7 @@ a word they first insert what is shown (the Latin while typing, the word after S
 open list 1–9 still pick, and 0 inserts the highlighted word and then types ၀.
 
 A word that covers only part of the Latin is shown followed by the rest of the Latin; the
-rest stays as input after it is inserted.
+rest stays as input after it is inserted (a space right after the word goes with it).
 
 In English mode every key is typed as it is. Password fields, and other fields an app marks
 as keyboard-disabled (Chrome, Edge and Firefox do this for passwords), get every key as it
@@ -176,7 +185,8 @@ Check: open Notepad, pick Myanglish with Win+Space, and a line ending in
 
 ## Step 3 test list
 
-The word lists below are from `data\dict-9c2041bcd833` with no learned picks; words you
+The step 3, 4 and 5 lists were written before Space became a syllable break: run them with
+`space = "convert"` in `config.toml`. The word lists below are from `data\dict-9c2041bcd833` with no learned picks; words you
 pick move up, so the order can change as you test.
 
 In a Notepad window opened after registering, with Myanglish on:
@@ -275,7 +285,7 @@ In Chrome, paste this into the address bar: `data:text/html,<input> <input>`
 ## Step 5 test list (Phase 2 gate)
 
 The Phase 2 gate: Myanglish works in Notepad, Word and Chrome without crashes. Run checks 1–11
-in each of the three, with the default config (only `dict_path` set). In Chrome use a box on
+in each of the three, with only `dict_path` and `space = "convert"` set. In Chrome use a box on
 `data:text/html,<input> <input>`. Check 11 needs a line near the bottom of the screen (move
 the window down).
 

@@ -9,7 +9,7 @@ use crate::learning::{Event, UserLog, UserModel};
 use crate::myanmar::{is_myanmar_letter, to_myanmar_digits};
 use crate::pairs::{PAIRS_FILE, Pairs};
 use crate::rules::Variants;
-use crate::spec::Spec;
+use crate::spec::{Aliases, EnglishKeys, KeepLatin, Spec, SpokenKeys};
 use crate::syllables::{SYLLABLES_FILE, Syllables};
 
 const MYANMAR_COMMA: char = '\u{104A}';
@@ -82,6 +82,9 @@ impl Engine {
                 loaded.spec,
                 loaded.variants,
             )
+            .with_aliases(loaded.aliases)
+            .with_spoken_keys(loaded.spoken)
+            .with_latin(loaded.english, loaded.keep_latin)
         } else {
             Engine::load_tsv(&config)?
         };
@@ -119,7 +122,14 @@ impl Engine {
         };
         let spec = Spec::load(&config.spec_dir)?;
         let variants = Variants::load(&config.spec_dir, &spec)?;
-        Ok(Converter::new(dict, pairs, syllables, spec, variants))
+        let aliases = Aliases::load(&config.spec_dir)?;
+        let spoken = SpokenKeys::load(&config.spec_dir)?;
+        let english = EnglishKeys::load(&config.spec_dir)?;
+        let keep_latin = KeepLatin::load(&config.spec_dir, &english);
+        Ok(Converter::new(dict, pairs, syllables, spec, variants)
+            .with_aliases(aliases)
+            .with_spoken_keys(spoken)
+            .with_latin(english, keep_latin))
     }
 
     pub fn key(&mut self, ch: char) -> KeyResult {

@@ -10,10 +10,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from myanglish_spec import (  # noqa: E402
-    JUNK_TOKENS_FILE, KEY_OVERRIDES_FILE, TOKEN_FIXES_FILE, load_junk_tokens, load_overrides, load_spec,
-    load_token_fixes,
+    ENGLISH_KEYS_FILE, JUNK_TOKENS_FILE, KEY_OVERRIDES_FILE, TOKEN_FIXES_FILE, load_english_keys, load_junk_tokens,
+    load_overrides, load_spec, load_token_fixes,
 )
-from romanize import check_word, clean, romanize, strip_zero_width, syllable_keys  # noqa: E402
+from romanize import check_word, clean, romanize, split_syllables, strip_zero_width, syllable_keys  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = ROOT / "data" / "raw" / "myword" / "unigram-word.txt"
@@ -26,6 +26,7 @@ PINNED_SHA256 = "924e7ce189c161d8ab67e25085e6c7c38b0cccff50eadbfb756f3bcf118a2e8
 PINNED_PAIRS_SHA256 = "2d0a3f3500f1d7950522682e8b3d376ee91880328af3318b857f986ec4e225ca"
 PAIR_LINE = re.compile(r"^\('(.*)', '(.*)'\)\t(\d+)$")
 REPEATS = re.compile(r"([a-z])\1{2,}")
+MIN_SYLLABLE_REPEATS = 3
 
 
 def sha256_of(path):
@@ -54,8 +55,11 @@ DIGIT_WA = re.compile(
 )
 
 
+MYANMAR_SYMBOL_WORDS = "\u104c\u104d\u104e\u104f"
+
+
 def is_punctuation(c):
-    return unicodedata.category(c).startswith("P")
+    return unicodedata.category(c).startswith("P") and c not in MYANMAR_SYMBOL_WORDS
 
 
 def has_myanmar_letter(word):
@@ -235,12 +239,40 @@ def collapse_repeats(key):
     return REPEATS.sub(r"\1\1", key)
 
 
-def build(counts, spec, top, overrides=None):
+def repeated_syllable(word):
+    syllables = split_syllables(word)
+    return len(syllables) >= MIN_SYLLABLE_REPEATS and len(set(syllables)) == 1
+
+
+def with_english_keys(overrides, english, spec):
+    """key-overrides.tsv plus english-keys.tsv: a word with English keys keeps its own keys (from
+    key-overrides.tsv, or the generated key) and gets the English keys after them."""
+    merged = dict(overrides)
+    notes = []
+    for word, keys in english.items():
+        own = overrides.get(word)
+        if own is None:
+            key, problem = romanize(word, spec)
+            if not key:
+                notes.append(f"{word}: English keys not applied, {problem}")
+                continue
+            own = [key]
+        merged[word] = list(dict.fromkeys(own + keys))
+    return merged, notes
+
+
+def build(counts, spec, top, overrides=None, dropped=None):
+    """Romanize the top words. Words that are one syllable repeated 3 or more times are left
+    out (added to `dropped` if given) unless key-overrides.tsv lists them."""
     overrides = overrides or {}
+    dropped = [] if dropped is None else dropped
     ranked = top_words(counts, top)
     rows, failures, notes = [], [], []
     applied = set()
     for word, count in ranked:
+        if word not in overrides and repeated_syllable(word):
+            dropped.append((word, count))
+            continue
         key, problem = romanize(word, spec)
         if word in overrides:
             text_problem = check_word(word)
@@ -311,8 +343,11 @@ def main(argv=None):
               "see tools/README.md", file=sys.stderr)
     spec = load_spec(args.spec)
     overrides = load_overrides(args.spec)
+    english = load_english_keys(args.spec)
+    merged, english_notes = with_english_keys(overrides, english, spec)
     counts, stats, nfc_examples = read_unigrams(input_path, args.spec)
-    rows, failures, notes = build(counts, spec, args.top, overrides)
+    dropped = []
+    rows, failures, notes = build(counts, spec, args.top, merged, dropped)
 
     write_tsv(
         Path(args.out),
@@ -345,12 +380,16 @@ def main(argv=None):
         print("       0")
     words = len({word for _, word, _ in rows})
     print(f"wrote {words} words with {len(rows)} keys (top {min(args.top, len(counts))}) -> {args.out}")
+    print(f"dropped {len(dropped)} words that are one syllable repeated {MIN_SYLLABLE_REPEATS} or more times")
+    if dropped:
+        print("  e.g. " + ", ".join(f"{word} ({count})" for word, count in dropped[:12]))
     print(f"could not romanize {len(failures)} -> {args.review_out}")
     reasons = Counter(problem.split(":")[0] for _, _, problem in failures)
     for reason, count in reasons.most_common():
         print(f"  {count:6d}  {reason}")
     print(f"key overrides: {len(overrides)} in {KEY_OVERRIDES_FILE}")
-    for note in notes:
+    print(f"English keys: {len(english)} words in {ENGLISH_KEYS_FILE}")
+    for note in english_notes + notes:
         print(f"  {note}")
     words = {word for _, word, _ in rows}
     syllables = count_syllables(sorted(words), spec)

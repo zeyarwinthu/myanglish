@@ -533,6 +533,122 @@ fn an_incomplete_folder_names_the_missing_file() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+const LATIN_DICT: &str = "konepani\tကုမ္ပဏီ\t3253\ncompany\tကုမ္ပဏီ\t3253\n\
+                          tibwi\tတီဗွီ\t167\ntv\tတီဗွီ\t167\n";
+
+fn latin_config(name: &str) -> EngineConfig {
+    let dir = root().join("../target").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("dict.tsv"), LATIN_DICT).unwrap();
+    EngineConfig {
+        dict_path: dir.join("dict.tsv"),
+        ..config()
+    }
+}
+
+fn user_lines(config: &EngineConfig) -> Vec<String> {
+    std::fs::read_to_string(&config.user_path)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn an_english_key_offers_the_latin_and_committing_it_learns_nothing() {
+    let config = latin_config("test-latin-second");
+    let mut e = Engine::new(config.clone()).unwrap();
+    let state = type_text(&mut e, "company");
+    assert_eq!(state.candidates[..2], ["ကုမ္ပဏီ", "company"]);
+    assert_eq!(state.consumed[1], 7);
+    let commit = e.commit(1);
+    assert_eq!(commit.text, "company");
+    assert_eq!(commit.state, engine::State::default());
+    assert!(user_lines(&config).is_empty());
+    type_text(&mut e, "company");
+    assert_eq!(e.commit(0).text, "ကုမ္ပဏီ");
+    assert!(!user_lines(&config).is_empty());
+    let _ = std::fs::remove_dir_all(root().join("../target/test-latin-second"));
+}
+
+#[test]
+fn a_keep_latin_key_gives_the_latin_first_also_with_a_space_at_the_end() {
+    let config = latin_config("test-latin-first");
+    let mut e = Engine::new(config.clone()).unwrap();
+    assert_eq!(type_text(&mut e, "tv").candidates[..2], ["tv", "တီဗွီ"]);
+    e.reset();
+    assert_eq!(type_text(&mut e, "tv ").candidates[0], "tv ");
+    let mut raw = Engine::new(EngineConfig {
+        user_path: fresh_user_path(),
+        ..config.clone()
+    })
+    .unwrap();
+    type_text(&mut raw, "tv ");
+    assert_eq!(e.commit(0).text, raw.commit_raw());
+    assert!(
+        !type_text(&mut e, "tv tv")
+            .candidates
+            .contains(&"tv tv".to_string())
+    );
+    let _ = std::fs::remove_dir_all(root().join("../target/test-latin-first"));
+}
+
+#[test]
+fn a_built_folder_offers_the_same_latin_candidates() {
+    let config = latin_config("test-latin-folder");
+    let dir = root().join("../target/test-latin-folder-built");
+    let _ = std::fs::remove_dir_all(&dir);
+    engine::binary::build(&config.dict_path, &config.spec_dir)
+        .unwrap()
+        .write(&dir)
+        .unwrap();
+    let mut binary = Engine::new(EngineConfig {
+        dict_path: dir.clone(),
+        spec_dir: root().join("no-such-spec-folder"),
+        user_path: fresh_user_path(),
+    })
+    .unwrap();
+    let mut tsv = Engine::new(config).unwrap();
+    for input in ["company", "Company ", "tv", "tv ", "company tv"] {
+        binary.reset();
+        tsv.reset();
+        assert_eq!(
+            type_text(&mut binary, input),
+            type_text(&mut tsv, input),
+            "{input}"
+        );
+    }
+    binary.reset();
+    assert_eq!(type_text(&mut binary, "tv").candidates[0], "tv");
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(root().join("../target/test-latin-folder"));
+}
+
+#[test]
+fn a_keep_latin_line_that_is_not_an_english_key_is_skipped_not_an_error() {
+    let config = latin_config("test-latin-skip");
+    let spec_dir = root().join("../target/test-latin-skip/spec");
+    std::fs::create_dir_all(&spec_dir).unwrap();
+    for name in [
+        "canonical-keys.md",
+        "variant-rules.toml",
+        "english-keys.tsv",
+    ] {
+        std::fs::copy(config.spec_dir.join(name), spec_dir.join(name)).unwrap();
+    }
+    std::fs::write(spec_dir.join("keep-latin.txt"), "notakey\nTV\ntv\n").unwrap();
+    let mut e = Engine::new(EngineConfig {
+        spec_dir: spec_dir.clone(),
+        ..config.clone()
+    })
+    .unwrap();
+    assert_eq!(type_text(&mut e, "tv").candidates[0], "tv");
+    assert!(engine::binary::build(&config.dict_path, &spec_dir).is_err());
+    let _ = std::fs::remove_dir_all(root().join("../target/test-latin-skip"));
+}
+
 #[test]
 fn a_built_folder_is_never_overwritten() {
     let dir = built_folder("test-dict-keep");

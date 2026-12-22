@@ -127,6 +127,275 @@ Rimes:
       (`tot` for တော့, `int`, `ant`, `ount`, `awt`) and `et` / `ek` as ◌ဲ့.
 - Not compared: ◌ည်, which has its own multi-key rule here.
 
+## Error analysis: word-by-word typing (2026-12-21)
+
+This analysis used the myX corpus (DatarrX/myX-myanmar-to-myanglish-corpus, CC BY-SA 4.0), dev
+half only. Its examples stay in a private file; only causes, counts and our proposals are
+here. Method: `engine-cli eval --chunks` (each space-separated chunk typed alone, candidate 1
+committed, as with Space). 812 of 884 dev phrases had a wrong chunk: 3,955 wrong chunks in all.
+No spelling rule is added until it is ticked here.
+
+| Cause | Wrong chunks | Phrases |
+| --- | ---: | ---: |
+| Wrong ranking: the right word was in the list | 3,086 | 791 |
+| Missing spelling variant | 782 | 421 |
+| Segmentation: right only when typed with the next or previous chunk | 70 | 67 |
+| Missing word | 17 | 15 |
+| Alias | 0 | 0 |
+
+Within wrong ranking (the groups overlap): 1,665 chunks come out right when typed together
+with a neighbouring chunk; 1,410 were typed exactly as the right word's key but lost to a word
+reached through a variant rule; 772 are 1 or 2 letters; 550 differ only in a tone mark (◌့ ◌း).
+Within missing spelling variants: 180 are formal written words typed in their spoken form,
+366 differ in the rime, 52 in the onset.
+
+Proposed fixes, largest first:
+
+- [x] F1 Keep the phrase open across spaces: convert everything typed since the last commit
+      together, with each space as a syllable break, and commit on Enter, punctuation or a
+      pick. Whole-input eval (spaces ignored) is the ceiling: dev 25.8% of phrases right, CER
+      16.8%, against 8.1% and 30.8% word by word (`dict-49ce4fec2e7a`). Changes how Space
+      works in the IME: your decision. Done (2026-12-21): the default; `space = "convert"`
+      keeps the old Space. `engine-cli eval --phrase` types the spaces.
+- [x] F2 An exact key beats a variant: when the whole input is exactly a word's key, rank that
+      word above words reached only through variant rules (like the exact alias rule).
+      Engine scoring change; measure on dev, report holdout. Done: within
+      `scoring.own_key_margin` (6.0) of the best candidate.
+- [x] F3 Tone marks after a committed word: give the previous word more weight (pair_weight)
+      when a short chunk is converted alone. Measure on dev, report holdout. Measured, not
+      kept: every weight from 0.3 to 0.95 (up to 2, 3 or 5 letters) added edits on dev.
+- [x] F4 Formal written words typed as spoken: extra keys for သည် (`tal`, `thi`, `di`),
+      မည် (`mal`, `myi`), နှင့် (`nae`, `hnint`), ၏ (`e`, `yae`), သည့် (`tae`). These must
+      NOT come first when typed exactly (`tal` stays တယ်), so they need a kind of extra key that
+      is not an alias, or a lower score. Done: `spec/spoken-keys.tsv`, scored at
+      `scoring.spoken_key_penalty` (2.0); `thi` is already သည်'s own key.
+- [x] F5 Rime variants, with the clashes to check: `e` → ◌ီ (clash: `e` reaches ◌ေ), `at` →
+      ◌က် (clash: ◌တ်), `aite` → ◌ိုက်, `ay` → ◌ီ (clash: ◌ေ), `eim` → ◌ိမ်, `ou` → ဥ,
+      `air` → ◌ဲ. Done, each measured on dev: all kept except `ay` → ◌ီ (dev got worse).
+- [x] F6 Onsets (52 chunks, small): `ly` → လျှ, `chy` → ချ, `dh` → ဒ (Pali), `y` → ရွ.
+      Done, each measured on dev: all four kept.
+- [x] F7 Missing words: English loanwords and Pali names typed in English spelling: English
+      aliases in `key-overrides.tsv`, one by one as they come up. Changed: one batch of 200,
+      proposed below; 196 approved and added (2026-12-21).
+
+### F7 proposal: English keys for loanwords (2026-12-21)
+
+The 200 most frequent loanwords in myWord (counts from `unigram-word.txt`) that have no English
+key in `key-overrides.tsv` yet. They were found by reading the 4,000 most frequent dictionary
+words and by searching all of them for loanword spellings (two killed consonants in a row, ဂျ,
+◌ျူ), so a few less frequent loanwords may be missing. Words whose English spelling is already
+their key (ဖုန်း `phone`, ဇုန် `zone`) are left out. Each proposed key would go after the
+word's spelling key in `key-overrides.tsv`, as an alias: typed alone it puts the word first,
+and it also works inside a phrase. Rows marked Unsure need your eye.
+
+- [x] Approved (2026-12-21) with these changes: #8 `football`, #138 `grant`, #170 `motorcar`
+      and #186 `ok` left out; #16 gets `cycle` only (not `motorcycle`); #26 gets `manutd`
+      (not `manu`). The other 194 rows as proposed. Added to `key-overrides.tsv`, then moved
+      with the other English keys to `english-keys.tsv` (joined keys such as `manutd` stay).
+
+| # | Word | Count | Key now | Proposed English keys | Note |
+| ---: | --- | ---: | --- | --- | --- |
+| 1 | ကား | 11169 | `kar` | `car` | Unsure: also the native word for a film |
+| 2 | ပါတီ | 3576 | `parti` | `party` |  |
+| 3 | ကုမ္ပဏီ | 3253 | `konepani` | `company` |  |
+| 4 | ဂိုး | 2801 | `go` | `goal` |  |
+| 5 | နံပါတ် | 2696 | `nanpat` | `number` |  |
+| 6 | ထိုင်း | 2691 | `htaing` | `thai` | Unsure: Myanmar name for Thai |
+| 7 | ဘဏ် | 2629 | `ban` | `bank` |  |
+| 8 | ဘောလုံး | 2513 | `bawlone` | `football` | Unsure: ball plus native လုံး |
+| 9 | အမေရိကန် | 2510 | `amayyikan` | `american` |  |
+| 10 | မတ် | 2466 | `mat` | `march` | Unsure: also native (quarter, upright) |
+| 11 | အကယ်ဒမီ | 2402 | `akaldami` | `academy` |  |
+| 12 | ကော်မတီ | 2245 | `kawmati` | `committee` |  |
+| 13 | ဒီမိုကရေစီ | 1916 | `dimokayaysi` | `democracy` |  |
+| 14 | ဂျပန် | 1874 | `gyapan` | `japan` |  |
+| 15 | ကော်မရှင် | 1845 | `kawmashin` | `commission` |  |
+| 16 | ဆိုင်ကယ် | 1824 | `saingkal` | `motorcycle` `cycle` | Unsure: from "cycle"; means motorbike |
+| 17 | ချန်ပီယံ | 1670 | `chanpiyan` | `champion` |  |
+| 18 | လိုင်း | 1605 | `laing` | `line` |  |
+| 19 | လိဂ် | 1604 | `leik` | `league` |  |
+| 20 | ဒေါက်တာ | 1598 | `dauktar` | `doctor` |  |
+| 21 | မိနစ် | 1589 | `minit` | `minute` |  |
+| 22 | အကောင့် | 1529 | `akaung` | `account` |  |
+| 23 | အင်္ဂလိပ် | 1502 | `ingaleik` | `english` |  |
+| 24 | မီဒီယာ | 1424 | `midiyar` | `media` |  |
+| 25 | ကလပ် | 1224 | `kalat` | `club` |  |
+| 26 | မန်ယူ | 1208 | `manyu` | `manu` | Unsure: short for Manchester United; `manu` is also the key of မနူး, မန့်ဦး |
+| 27 | ဒေါ်လာ | 1174 | `dawlar` | `dollar` |  |
+| 28 | အာရှ | 1155 | `arsha` | `asia` |  |
+| 29 | ပေါင် | 1109 | `paung` | `pound` | Unsure: also a native word (thigh, join) |
+| 30 | အိန္ဒိယ | 1107 | `eindiya` | `india` | Unsure: Pali-Sanskrit name, English spelling |
+| 31 | မစ္စတာ | 1055 | `mitsatar` | `mister` `mr` |  |
+| 32 | ကဒ် | 950 | `kat` | `card` |  |
+| 33 | ဒီဇင်ဘာ | 915 | `dizinbar` | `december` |  |
+| 34 | ဥရောပ | 914 | `uyawpa` | `europe` |  |
+| 35 | အင်္ဂလန် | 897 | `ingalan` | `england` |  |
+| 36 | မိုင် | 895 | `maing` | `mile` |  |
+| 37 | ဆီးဂိမ်း | 889 | `sigein` | `seagames` | Unsure: two English words typed as one |
+| 38 | လိုင်စင် | 864 | `laingsin` | `license` `licence` |  |
+| 39 | ဇန်နဝါရီ | 823 | `zannawaryi` | `january` |  |
+| 40 | အာဆင်နယ် | 814 | `arsinnal` | `arsenal` |  |
+| 41 | ဇွန် | 781 | `zun` | `june` |  |
+| 42 | မစ္စ | 767 | `mitsa` | `miss` |  |
+| 43 | ပရီးမီးယား | 764 | `payimiyar` | `premier` |  |
+| 44 | ဘာစီလိုနာ | 758 | `barsilonar` | `barcelona` `barca` |  |
+| 45 | ဧပြီ | 754 | `aypyi` | `april` |  |
+| 46 | ဒါရိုက်တာ | 752 | `daryitetar` | `director` |  |
+| 47 | မလေးရှား | 752 | `malayshar` | `malaysia` |  |
+| 48 | ကော်ဖီ | 738 | `kawphi` | `coffee` |  |
+| 49 | မိတ်ကပ် | 705 | `meikkat` | `makeup` |  |
+| 50 | ဟိုတယ် | 691 | `hotal` | `hotel` |  |
+| 51 | ကောင်စီ | 688 | `kaungsi` | `council` |  |
+| 52 | မဂ္ဂဇင်း | 660 | `metgazin` | `magazine` |  |
+| 53 | စတိုး | 646 | `sato` | `store` |  |
+| 54 | အင်ဒိုနီးရှား | 619 | `indonishar` | `indonesia` |  |
+| 55 | ဩဂုတ် | 613 | `awgote` | `august` |  |
+| 56 | ရုရှား | 606 | `yushar` | `russia` |  |
+| 57 | စပိန် | 600 | `sapein` | `spain` |  |
+| 58 | ဗီယက်နမ် | 588 | `biyetnan` | `vietnam` |  |
+| 59 | မန်စီးတီး | 588 | `mansiti` | `mancity` | Unsure: two English words typed as one |
+| 60 | စင်ကာပူ | 569 | `sinkarpu` | `singapore` |  |
+| 61 | မက်ဆီ | 567 | `metsi` | `messi` |  |
+| 62 | ဗီဒီယို | 547 | `bidiyo` | `video` |  |
+| 63 | ကိုရီးယား | 527 | `koyiyar` | `korea` |  |
+| 64 | ကိုရိုနာ | 524 | `koyonar` | `corona` |  |
+| 65 | ဧရိယာ | 521 | `ayyiyar` | `area` |  |
+| 66 | ဗြိတိန် | 517 | `byitein` | `britain` |  |
+| 67 | အီတလီ | 515 | `itali` | `italy` |  |
+| 68 | အောက်တိုဘာ | 507 | `auktobar` | `october` |  |
+| 69 | ကွန်ပျူတာ | 505 | `kunpyutar` | `computer` |  |
+| 70 | ခရိုအေးရှား | 497 | `khayoayshar` | `croatia` |  |
+| 71 | အာဆီယံ | 495 | `arsiyan` | `asean` |  |
+| 72 | ဖိလစ်ပိုင် | 494 | `philitpaing` | `philippines` |  |
+| 73 | ဂျာနယ် | 488 | `gyarnal` | `journal` |  |
+| 74 | နိုဝင်ဘာ | 480 | `nowinbar` | `november` |  |
+| 75 | စက်တင်ဘာ | 478 | `settinbar` | `september` |  |
+| 76 | ဘီဘီစီ | 463 | `bibisi` | `bbc` |  |
+| 77 | သီအိုရီ | 460 | `thioyi` | `theory` |  |
+| 78 | ချယ်ရီ | 449 | `chalyi` | `cherry` |  |
+| 79 | ဖက်ဒရယ် | 441 | `phetdayal` | `federal` |  |
+| 80 | ဘီလီယံ | 441 | `biliyan` | `billion` |  |
+| 81 | ကာတွန်း | 440 | `kartun` | `cartoon` |  |
+| 82 | စတိုင် | 435 | `sataing` | `style` |  |
+| 83 | တက်တူး | 435 | `tettu` | `tattoo` |  |
+| 84 | ဖေဖော်ဝါရီ | 430 | `phayphawwaryi` | `february` |  |
+| 85 | ဗြိတိသျှ | 423 | `byitisha` | `british` |  |
+| 86 | အင်တာနက် | 421 | `intarnet` | `internet` |  |
+| 87 | ဒီဇိုင်း | 410 | `dizaing` | `design` |  |
+| 88 | ဇူလိုင် | 399 | `zulaing` | `july` |  |
+| 89 | ဖိုင်နယ် | 388 | `phaingnal` | `final` |  |
+| 90 | အင်ဂျင်နီယာ | 382 | `ingyinniyar` | `engineer` |  |
+| 91 | ရိုဟင်ဂျာ | 381 | `yohingyar` | `rohingya` |  |
+| 92 | အန်တီ | 381 | `anti` | `auntie` `aunty` |  |
+| 93 | တင်ဒါ | 377 | `tindar` | `tender` |  |
+| 94 | လာလီဂါ | 373 | `larligar` | `laliga` |  |
+| 95 | နယူးကာဆယ် | 366 | `nayukarsal` | `newcastle` |  |
+| 96 | မောနင်း | 364 | `mawnin` | `morning` |  |
+| 97 | လက်စတာ | 358 | `letsatar` | `leicester` |  |
+| 98 | ဂလက်ဆီ | 357 | `galetsi` | `galaxy` |  |
+| 99 | ဘင်္ဂါလီ | 355 | `bingarli` | `bengali` |  |
+| 100 | နာပိုလီ | 352 | `narpoli` | `napoli` | `napoli` is also the key of နပိုလီ |
+| 101 | ခရစ္စတယ် | 340 | `khayitsatal` | `crystal` |  |
+| 102 | ယူနိုက်တက် | 334 | `yunitetet` | `united` |  |
+| 103 | ရေဒီယို | 333 | `yaydiyo` | `radio` |  |
+| 104 | ပင်စင် | 329 | `pinsin` | `pension` |  |
+| 105 | ကောလိပ် | 326 | `kawleik` | `college` |  |
+| 106 | ဒီဂရီ | 320 | `digayi` | `degree` |  |
+| 107 | နာဆာ | 319 | `narsar` | `nasa` |  |
+| 108 | ယူရို | 316 | `yuyo` | `euro` |  |
+| 109 | အင်တာမီလန် | 310 | `intarmilan` | `intermilan` | Unsure: two words typed as one |
+| 110 | မီတာ | 306 | `mitar` | `meter` `metre` |  |
+| 111 | အိုလံပစ် | 302 | `olanpit` | `olympic` `olympics` |  |
+| 112 | ဂိတ် | 299 | `geik` | `gate` |  |
+| 113 | ဂျာမနီ | 295 | `gyarmani` | `germany` |  |
+| 114 | ခရစ်ယာန် | 294 | `khayityan` | `christian` |  |
+| 115 | ကမ္ဘောဒီးယား | 283 | `kanbawdiyar` | `cambodia` |  |
+| 116 | ဗီတာမင် | 281 | `bitarmin` | `vitamin` |  |
+| 117 | မန်နေဂျာ | 279 | `mannaygyar` | `manager` |  |
+| 118 | ကတ် | 274 | `kat` | `card` | Unsure: same key as ကဒ်, both spellings are used |
+| 119 | ဘီယာ | 274 | `biyar` | `beer` |  |
+| 120 | ဂိမ်း | 272 | `gein` | `game` |  |
+| 121 | အယ်ဒီတာ | 265 | `alditar` | `editor` |  |
+| 122 | ရော်နယ်ဒို | 258 | `yawnaldo` | `ronaldo` | `ronaldo` is also the key of ရော်နယ်လ်ဒို |
+| 123 | ဗုံး | 252 | `bone` | `bomb` |  |
+| 124 | ဘရာဇီး | 245 | `bayarzi` | `brazil` |  |
+| 125 | မိုနာကို | 245 | `monarko` | `monaco` |  |
+| 126 | ဆိုင်းဘုတ် | 243 | `saingbote` | `signboard` |  |
+| 127 | လန်ဒန် | 241 | `landan` | `london` |  |
+| 128 | ခရိုနီ | 231 | `khayoni` | `crony` |  |
+| 129 | မော်ဒယ် | 229 | `mawdal` | `model` |  |
+| 130 | ဘန်ကောက် | 227 | `bankauk` | `bangkok` |  |
+| 131 | ဖိုက်တင်း | 226 | `phitetin` | `fighting` |  |
+| 132 | ကင်ဆာ | 225 | `kinsar` | `cancer` |  |
+| 133 | ဒီကရီ | 221 | `dikayi` | `decree` |  |
+| 134 | အာဖရိက | 220 | `arphayika` | `africa` |  |
+| 135 | အွန်လိုင်း | 220 | `unlaing` | `online` |  |
+| 136 | ဟိန္ဒူ | 218 | `heindu` | `hindu` | `hindu` is also the key of ဟင်ဒူ |
+| 137 | အင်တာဗျူး | 218 | `intarbyu` | `interview` |  |
+| 138 | ဂရန် | 217 | `gayan` | `grant` | Unsure: unsure which English word |
+| 139 | စီးရီး | 217 | `siyi` | `series` |  |
+| 140 | ဟဲလို | 209 | `hallo` | `hello` |  |
+| 141 | ဒေါ့မွန် | 206 | `dawmun` | `dortmund` |  |
+| 142 | အက်တမ် | 206 | `ettan` | `atom` |  |
+| 143 | အေဂျင်စီ | 206 | `aygyinsi` | `agency` |  |
+| 144 | ကင်မရာ | 205 | `kinmayar` | `camera` |  |
+| 145 | ချန်ပီယံလိဂ် | 202 | `chanpiyanleik` | `championsleague` | Unsure: two words typed as one |
+| 146 | ပါမစ် | 201 | `parmit` | `permit` |  |
+| 147 | စီးကရက် | 200 | `sikayet` | `cigarette` |  |
+| 148 | တယ်လီဖုန်း | 199 | `talliphone` | `telephone` |  |
+| 149 | ဘေဘီ | 192 | `baybi` | `baby` |  |
+| 150 | ကွန်မြူနစ် | 191 | `kunmyunit` | `communist` |  |
+| 151 | နယူးယောက် | 189 | `nayuyauk` | `newyork` | Unsure: two words typed as one |
+| 152 | ခရစ္စမတ် | 188 | `khayitsamat` | `christmas` |  |
+| 153 | အန်ကယ် | 187 | `ankal` | `uncle` |  |
+| 154 | မွတ်စလင် | 186 | `mutsalin` | `muslim` |  |
+| 155 | ဘတ်ဂျက် | 185 | `batgyet` | `budget` |  |
+| 156 | အက်သလက်တီကို | 184 | `etthalettiko` | `atletico` |  |
+| 157 | ပေါ်တူဂီ | 181 | `pawtugi` | `portugal` |  |
+| 158 | ဝိတ် | 181 | `weik` | `weight` |  |
+| 159 | ပရီးမီးယားလိဂ် | 180 | `payimiyarleik` | `premierleague` | Unsure: two words typed as one |
+| 160 | ချန်ပီယံရှစ် | 174 | `chanpiyanshit` | `championship` |  |
+| 161 | ကိုလိုနီ | 173 | `koloni` | `colony` |  |
+| 162 | ဂျာမန် | 173 | `gyarman` | `german` |  |
+| 163 | ပစိဖိတ် | 173 | `pasipheik` | `pacific` |  |
+| 164 | လာအို | 172 | `laro` | `laos` |  |
+| 165 | စင်တာ | 170 | `sintar` | `center` `centre` |  |
+| 166 | ဖီအိုရင်တီးနား | 170 | `phioyintinar` | `fiorentina` |  |
+| 167 | ပလတ်စတစ် | 168 | `palatsatit` | `plastic` |  |
+| 168 | မော်ရင်ဟို | 168 | `mawyinho` | `mourinho` |  |
+| 169 | တီဗွီ | 167 | `tibwi` | `tv` |  |
+| 170 | မော်တော်ကား | 166 | `mawtawkar` | `motorcar` | Unsure: rarely typed in English |
+| 171 | ဒက်ဒီ | 164 | `detdi` | `daddy` |  |
+| 172 | ပါဝါ | 163 | `parwar` | `power` |  |
+| 173 | နယ်သာလန် | 161 | `naltharlan` | `netherlands` `holland` |  |
+| 174 | ကီလိုမီတာ | 160 | `kilomitar` | `kilometer` `kilometre` `km` |  |
+| 175 | တင်းနစ် | 160 | `tinnit` | `tennis` |  |
+| 176 | အာဂျင်တီးနား | 159 | `argyintinar` | `argentina` |  |
+| 177 | ဂရိ | 158 | `gayi` | `greek` `greece` | Unsure: the word is used for both |
+| 178 | ပါလီမန် | 158 | `parliman` | `parliament` |  |
+| 179 | ကာတာ | 155 | `kartar` | `qatar` |  |
+| 180 | ဂရမ် | 152 | `gayan` | `gram` |  |
+| 181 | အမေရိက | 152 | `amayyika` | `america` |  |
+| 182 | ပရိုတင်း | 150 | `payotin` | `protein` |  |
+| 183 | ဘိုင်ယန်မြူးနစ် | 150 | `baingyanmyunit` | `bayern` | Unsure: Bayern Munich |
+| 184 | အီဂျစ် | 150 | `igyit` | `egypt` |  |
+| 185 | ရိုက်တာ | 148 | `yitetar` | `reuters` |  |
+| 186 | အိုကေ | 148 | `okay` | `ok` | Unsure: ok is also a chat spelling of the ◌ုတ် rime |
+| 187 | စီးရီးအေ | 146 | `siyiay` | `seriea` | Unsure: two words typed as one |
+| 188 | ဒရိုင်ဘာ | 146 | `dayaingbar` | `driver` |  |
+| 189 | ကျူရှင် | 117 | `kyushin` | `tuition` |  |
+| 190 | အောက်ဆီဂျင် | 103 | `auksigyin` | `oxygen` |  |
+| 191 | ဂျီဒီပီ | 99 | `gyidipi` | `gdp` |  |
+| 192 | အင်ဂျင် | 96 | `ingyin` | `engine` |  |
+| 193 | ဘောက်စ် | 92 | `bauks` | `box` |  |
+| 194 | မေဂျာ | 78 | `maygyar` | `major` |  |
+| 195 | ဒစ်ဂျစ်တယ် | 76 | `ditgyittal` | `digital` |  |
+| 196 | ဝက်ဘ်ဆိုက် | 76 | `wettsite` | `website` |  |
+| 197 | စတိုင်လ် | 72 | `sataingl` | `style` |  |
+| 198 | ပရောဂျက် | 45 | `payawgyet` | `project` |  |
+| 199 | အီးမေးလ် | 43 | `imayl` | `email` |  |
+| 200 | မိုဘိုင်းလ် | 32 | `mobaingl` | `mobile` |  |
+
 ## Decided
 
 - Unicode storage order: NFC (◌့ before ◌်). The builder normalizes to NFC and reports every

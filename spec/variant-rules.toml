@@ -31,7 +31,13 @@
 # scoring.fallback_share: when a full candidate has at least this share of its letters in
 #            fallback syllables, raw letters or one-letter pieces, the best first word is
 #            listed before it. 0 turns it off.
-# piece_penalty and fallback_share are 0 in dictionary folders built before they existed.
+# scoring.own_key_margin: when the whole input is a word's own key but the best candidate is
+#            reached through a variant rule (or fallback syllables), the word is listed first
+#            if its score is at most this much below the best. 0 turns it off.
+# scoring.spoken_key_penalty: cost of typing a word as one of its spoken keys
+#            (spoken-keys.tsv), e.g. သည် as tal.
+# piece_penalty, fallback_share, own_key_margin and spoken_key_penalty are 0 in dictionary
+# folders built before they existed.
 
 [scoring]
 lambda = 1.0
@@ -44,6 +50,8 @@ vowel_start_penalty = 2.0
 prefix_penalty = 2.0
 piece_penalty = 0.0
 fallback_share = 0.5
+own_key_margin = 6.0
+spoken_key_penalty = 2.0
 
 # Onsets
 
@@ -84,6 +92,13 @@ penalty = 0.4
 
 [[rule]]
 scope = "onset"
+canonical = "ch"
+variants = ["chy"]
+penalty = 0.4
+note = "chy for ချ (2026-12-21, measured on dev)"
+
+[[rule]]
+scope = "onset"
 variants = ["k", "g"]
 penalty = 0.7
 note = "voicing"
@@ -99,6 +114,13 @@ scope = "onset"
 variants = ["t", "d"]
 penalty = 0.7
 note = "voicing"
+
+[[rule]]
+scope = "onset"
+canonical = "d"
+variants = ["dh"]
+penalty = 0.4
+note = "dh for ဒ ဓ, as in Pali names (2026-12-21, measured on dev)"
 
 [[rule]]
 scope = "onset"
@@ -165,6 +187,20 @@ canonical = "y"
 variants = ["r"]
 penalty = 0.5
 note = "ရ typed r"
+
+[[rule]]
+scope = "onset"
+canonical = "sh"
+variants = ["ly"]
+penalty = 0.5
+note = "ly for လျှ (said sh); sh also reaches ရှ (2026-12-21, measured on dev)"
+
+[[rule]]
+scope = "onset"
+canonical = "yw"
+variants = ["y"]
+penalty = 0.6
+note = "y for ရွ, w not typed (2026-12-21, measured on dev)"
 
 [[rule]]
 scope = "onset"
@@ -352,6 +388,13 @@ note = "tl for တယ်; l is also the လ onset"
 
 [[rule]]
 scope = "rime"
+canonical = "al"
+variants = ["air"]
+penalty = 0.5
+note = "air for ◌ဲ (2026-12-21, measured on dev)"
+
+[[rule]]
+scope = "rime"
 canonical = "u"
 variants = ["oo"]
 penalty = 0.3
@@ -364,6 +407,13 @@ penalty = 0.5
 
 [[rule]]
 scope = "rime"
+canonical = "u"
+variants = ["ou"]
+penalty = 0.5
+note = "ou for ◌ု and ဥ (2026-12-21, measured on dev)"
+
+[[rule]]
+scope = "rime"
 canonical = "i"
 variants = ["ee"]
 penalty = 0.3
@@ -373,6 +423,13 @@ scope = "rime"
 canonical = "i"
 variants = ["ii"]
 penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "i"
+variants = ["e"]
+penalty = 0.7
+note = "e for ◌ီ; e also reaches ◌ေ and ◌ဲ, so it costs more (2026-12-21, measured on dev; ay for ◌ီ made dev worse)"
 
 [[rule]]
 scope = "rime"
@@ -422,6 +479,13 @@ scope = "rime"
 canonical = "ein"
 variants = ["ainn"]
 penalty = 0.5
+
+[[rule]]
+scope = "rime"
+canonical = "ein"
+variants = ["eim"]
+penalty = 0.4
+note = "eim for ◌ိမ် (2026-12-21, measured on dev)"
 
 [[rule]]
 scope = "rime"
@@ -507,6 +571,13 @@ penalty = 0.3
 
 [[rule]]
 scope = "rime"
+canonical = "ite"
+variants = ["aite"]
+penalty = 0.4
+note = "aite for ◌ိုက် (2026-12-21, measured on dev)"
+
+[[rule]]
+scope = "rime"
 canonical = "aing"
 variants = ["ine", "ai"]
 penalty = 0.5
@@ -546,6 +617,13 @@ scope = "rime"
 canonical = "et"
 variants = ["ek"]
 penalty = 0.3
+
+[[rule]]
+scope = "rime"
+canonical = "et"
+variants = ["at"]
+penalty = 1.0
+note = "at for ◌က်; at is ◌တ်'s own key, so it costs more (2026-12-21, measured on dev: 0.7 and 1.0 gave the same)"
 
 [[rule]]
 scope = "rime"

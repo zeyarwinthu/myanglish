@@ -5,7 +5,7 @@ use crate::learning::{NewWord, UserModel};
 use crate::myanmar::is_closed_syllable;
 use crate::pairs::Pairs;
 use crate::rules::{SyllableAlt, Variants};
-use crate::spec::Spec;
+use crate::spec::{Aliases, EnglishKeys, KeepLatin, Spec, SpokenKeys};
 use crate::syllables::Syllables;
 
 const CLOSED_SYLLABLE_TIE_BREAK: f64 = 1e-6;
@@ -76,6 +76,10 @@ pub struct Converter {
     spec: Spec,
     variants: Variants,
     syllable_words: HashMap<String, Vec<(u32, u64)>>,
+    aliases: Aliases,
+    spoken: SpokenKeys,
+    english: EnglishKeys,
+    keep_latin: KeepLatin,
 }
 
 impl Converter {
@@ -94,7 +98,32 @@ impl Converter {
             spec,
             variants,
             syllable_words,
+            aliases: Aliases::default(),
+            spoken: SpokenKeys::default(),
+            english: EnglishKeys::default(),
+            keep_latin: KeepLatin::default(),
         }
+    }
+
+    /// Words whose alias key is the whole input come first (after a learned word).
+    pub(crate) fn with_aliases(mut self, aliases: Aliases) -> Converter {
+        self.aliases = aliases;
+        self
+    }
+
+    /// Words can also be typed as their spoken keys, at a cost, but never come first when the
+    /// whole input is one.
+    pub(crate) fn with_spoken_keys(mut self, spoken: SpokenKeys) -> Converter {
+        self.spoken = spoken;
+        self
+    }
+
+    /// English keys work as aliases, and typed as the whole input they also offer the Latin as
+    /// typed: second, or first for the keys in `keep_latin`.
+    pub(crate) fn with_latin(mut self, english: EnglishKeys, keep_latin: KeepLatin) -> Converter {
+        self.english = english;
+        self.keep_latin = keep_latin;
+        self
     }
 
     pub fn dictionary(&self) -> &Dictionary {
@@ -115,17 +144,50 @@ impl Converter {
         user: &UserModel,
         previous: Option<&str>,
     ) -> Vec<Candidate> {
-        let (input, starts) = collapse_repeats(input);
-        let mut out = self.convert(&input, user, previous);
+        let (letters, starts, breaks) = prepare(input);
+        let mut out = self.convert(&letters, &breaks, user, previous);
         for candidate in &mut out {
             if let Some(&typed) = starts.get(candidate.consumed) {
                 candidate.consumed = typed;
             }
         }
+        self.add_latin(input, &letters, &breaks, &mut out);
         out
     }
 
-    fn convert(&self, input: &str, user: &UserModel, previous: Option<&str>) -> Vec<Candidate> {
+    /// When the whole input is an English key, offers the Latin as typed (what `commit_raw`
+    /// inserts, so a space at the end stays) second, or first for a keep-Latin key. A space
+    /// between letters makes it a phrase, which gets no Latin.
+    fn add_latin(&self, input: &str, letters: &str, breaks: &[bool], out: &mut Vec<Candidate>) {
+        let key = letters.to_ascii_lowercase();
+        if self.english.words(&key).is_empty() || crosses(breaks, 0, key.chars().count()) {
+            return;
+        }
+        let text = input.to_string();
+        out.retain(|c| c.text != text);
+        let at = if self.keep_latin.contains(&key) {
+            0
+        } else {
+            out.len().min(1)
+        };
+        let latin = Candidate {
+            consumed: input.chars().count(),
+            text,
+            words: Vec::new(),
+            pairs: Vec::new(),
+            last_word: None,
+            learn: Vec::new(),
+        };
+        out.insert(at, latin);
+    }
+
+    fn convert(
+        &self,
+        input: &str,
+        breaks: &[bool],
+        user: &UserModel,
+        previous: Option<&str>,
+    ) -> Vec<Candidate> {
         let original: Vec<char> = input.chars().collect();
         let lower: Vec<char> = original.iter().map(char::to_ascii_lowercase).collect();
         let n = lower.len();
@@ -133,9 +195,9 @@ impl Converter {
             return Vec::new();
         }
         let context = previous.and_then(|word| self.dict.id(word));
-        let syllables = self.syllable_edges(&lower);
+        let syllables = self.syllable_edges(&lower, breaks);
         let mut edges: Vec<Vec<Edge>> = (0..n).map(|_| Vec::new()).collect();
-        let mut predictions = self.add_word_edges(&lower, &syllables, user, &mut edges);
+        let mut predictions = self.add_word_edges(&lower, breaks, &syllables, user, &mut edges);
         self.add_fallback_edges(&syllables, &mut edges);
         self.add_raw_edges(&original, &mut edges);
 
@@ -155,8 +217,57 @@ impl Converter {
                 word_candidate(&edge, previous)
             })
             .collect();
+        let aliased: Vec<&String> = self
+            .aliases
+            .words(&typed)
+            .iter()
+            .chain(self.english.words(&typed))
+            .collect();
+        if !aliased.is_empty() {
+            let mut exact: Vec<&Edge> = edges
+                .first()
+                .into_iter()
+                .flatten()
+                .filter(|e| e.end == n && e.kind == Kind::Word && aliased.contains(&&e.text))
+                .collect();
+            exact.sort_by(|a, b| {
+                self.edge_score(context, b, user)
+                    .total_cmp(&self.edge_score(context, a, user))
+            });
+            for edge in exact {
+                push_unique(&mut out, word_candidate(edge, previous));
+            }
+        }
         let forward = self.forward(&edges, context, user, |_| true);
-        let full = best_path(&edges, &forward, n).map(|path| {
+        let path = best_path(&edges, &forward, n);
+        let margin = self.variants.scoring.own_key_margin;
+        let own = self.dict.lookup(&typed);
+        if margin > 0.0
+            && !own.is_empty()
+            && let Some(path) = path.as_ref()
+            && !self.own_keys(&lower, path)
+        {
+            let best = self.path_score(context, path, user);
+            let mut exact: Vec<&Edge> = edges
+                .first()
+                .into_iter()
+                .flatten()
+                .filter(|e| {
+                    e.end == n
+                        && e.kind == Kind::Word
+                        && e.word.is_some_and(|w| own.iter().any(|o| o.id == w.id))
+                        && self.edge_score(context, e, user) + margin >= best
+                })
+                .collect();
+            exact.sort_by(|a, b| {
+                self.edge_score(context, b, user)
+                    .total_cmp(&self.edge_score(context, a, user))
+            });
+            for edge in exact {
+                push_unique(&mut out, word_candidate(edge, previous));
+            }
+        }
+        let full = path.map(|path| {
             (
                 candidate_from_path(&path, n, previous),
                 self.fallback_heavy(&path),
@@ -214,6 +325,19 @@ impl Converter {
                     );
                 }
             }
+        }
+        let spoken: Vec<&String> = self
+            .spoken
+            .words(&typed)
+            .iter()
+            .filter(|word| !own.iter().any(|entry| entry.word == word.as_str()))
+            .collect();
+        let only_spoken = |c: &Candidate| spoken.contains(&&c.text);
+        if out.first().is_some_and(only_spoken)
+            && let Some(own) = out.iter().position(|c| !only_spoken(c))
+        {
+            let candidate = out.remove(own);
+            out.insert(0, candidate);
         }
         out
     }
@@ -323,7 +447,7 @@ impl Converter {
         table
     }
 
-    fn syllable_edges(&self, chars: &[char]) -> Vec<Vec<SyllableEdge>> {
+    fn syllable_edges(&self, chars: &[char], breaks: &[bool]) -> Vec<Vec<SyllableEdge>> {
         let max_onset = self.variants.max_onset_len();
         let max_rime = self.variants.max_rime_len();
         let max_syllable = self.variants.max_syllable_len();
@@ -334,6 +458,9 @@ impl Converter {
                 let Some(onset) = letters(chars, start, start + onset_len) else {
                     break;
                 };
+                if crosses(breaks, start, start + onset_len) {
+                    break;
+                }
                 let onset_alts = self.variants.onset(&onset);
                 if onset_alts.is_empty() {
                     continue;
@@ -343,6 +470,9 @@ impl Converter {
                     let Some(rime) = letters(chars, rime_start, rime_start + rime_len) else {
                         break;
                     };
+                    if crosses(breaks, start, rime_start + rime_len) {
+                        break;
+                    }
                     for o in onset_alts {
                         for r in self.variants.rime(&rime) {
                             let alt = SyllableAlt {
@@ -376,6 +506,7 @@ impl Converter {
     fn add_word_edges(
         &self,
         chars: &[char],
+        breaks: &[bool],
         syllables: &[Vec<SyllableEdge>],
         user: &UserModel,
         edges: &mut [Vec<Edge>],
@@ -396,7 +527,7 @@ impl Converter {
             let mut stack: Vec<(usize, String, f64)> = vec![(start, String::new(), 0.0)];
             while let Some((pos, prefix, penalty)) = stack.pop() {
                 for (entry, score) in
-                    self.completions_at(chars, pos, &prefix, penalty, user, &mut completed)
+                    self.completions_at(chars, breaks, pos, &prefix, penalty, user, &mut completed)
                 {
                     record(&mut found, chars.len(), entry, score);
                 }
@@ -435,7 +566,15 @@ impl Converter {
                     }
                 }
             }
-            self.add_typed_keys(chars, start, user, &mut found, completed.long.as_mut());
+            self.add_typed_keys(
+                chars,
+                breaks,
+                start,
+                user,
+                &mut found,
+                completed.long.as_mut(),
+            );
+            self.add_spoken_keys(chars, breaks, start, user, &mut found);
             for (id, (score, word)) in completed.long.into_iter().flatten() {
                 if !found.contains_key(&(n, id)) {
                     predictions.push(Edge {
@@ -479,6 +618,7 @@ impl Converter {
     fn add_typed_keys<'a>(
         &'a self,
         chars: &[char],
+        breaks: &[bool],
         start: usize,
         user: &UserModel,
         found: &mut Found<'a>,
@@ -486,6 +626,9 @@ impl Converter {
     ) {
         let mut key = String::new();
         for (index, &ch) in chars.iter().enumerate().skip(start) {
+            if index > start && breaks.get(index) == Some(&true) {
+                return;
+            }
             key.push(ch);
             if !ch.is_ascii_lowercase() || !self.dict.has_prefix(&key) {
                 return;
@@ -504,6 +647,42 @@ impl Converter {
         }
     }
 
+    fn add_spoken_keys<'a>(
+        &'a self,
+        chars: &[char],
+        breaks: &[bool],
+        start: usize,
+        user: &UserModel,
+        found: &mut Found<'a>,
+    ) {
+        if self.spoken.is_empty() {
+            return;
+        }
+        let penalty = self.variants.scoring.spoken_key_penalty;
+        let mut key = String::new();
+        for (index, &ch) in chars.iter().enumerate().skip(start) {
+            if !ch.is_ascii_lowercase() || (index > start && breaks.get(index) == Some(&true)) {
+                return;
+            }
+            key.push(ch);
+            for text in self.spoken.words(&key) {
+                let Some(id) = self.dict.id(text) else {
+                    continue;
+                };
+                let Some(word) = self.dict.word(id) else {
+                    continue;
+                };
+                let entry = Entry {
+                    word,
+                    freq: self.dict.word_freq(id),
+                    id,
+                };
+                let score = self.word_score(&entry, user, penalty, 0.0);
+                record(found, index + 1, entry, score);
+            }
+        }
+    }
+
     fn word_score(&self, entry: &Entry, user: &UserModel, penalty: f64, cost: f64) -> WordScore {
         let scoring = self.variants.scoring;
         WordScore {
@@ -513,9 +692,11 @@ impl Converter {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn completions_at<'a>(
         &'a self,
         chars: &[char],
+        breaks: &[bool],
         pos: usize,
         prefix: &str,
         penalty: f64,
@@ -529,6 +710,7 @@ impl Converter {
         if pos == n {
             queries.push((String::new(), penalty));
         } else if n - pos <= max_onset + self.variants.max_rime_len()
+            && !crosses(breaks, pos, n)
             && let Some(tail) = letters(chars, pos, n)
         {
             for onset_len in 0..=max_onset.min(tail.len()) {
@@ -677,6 +859,36 @@ impl Converter {
     fn best_spelling<'a>(&self, alts: &'a [SyllableAlt]) -> Option<(String, &'a SyllableAlt)> {
         let (alt, spellings) = self.best_alt(alts)?;
         spellings.into_iter().next().map(|s| (s, alt))
+    }
+
+    fn path_score(&self, context: Option<u32>, path: &[&Edge], user: &UserModel) -> f64 {
+        let mut previous = context;
+        let mut total = 0.0;
+        for edge in path {
+            total += self.edge_score(previous, edge, user);
+            previous = edge.context();
+        }
+        total
+    }
+
+    /// Whether every word on the path is typed as one of its own keys (not through a variant).
+    fn own_keys(&self, chars: &[char], path: &[&Edge]) -> bool {
+        let mut start = 0;
+        path.iter().all(|edge| {
+            let typed: String = chars
+                .get(start..edge.end)
+                .unwrap_or_default()
+                .iter()
+                .collect();
+            start = edge.end;
+            match (edge.kind, edge.word) {
+                (Kind::Word, Some(word)) => {
+                    self.dict.lookup(&typed).iter().any(|e| e.id == word.id)
+                }
+                (Kind::Fallback, _) => false,
+                (Kind::Word | Kind::Raw | Kind::Pass, _) => true,
+            }
+        })
     }
 
     fn fallback_heavy(&self, path: &[&Edge]) -> bool {
@@ -941,13 +1153,24 @@ fn push_unique(out: &mut Vec<Candidate>, candidate: Candidate) {
     }
 }
 
-fn collapse_repeats(input: &str) -> (String, Vec<usize>) {
+/// Drops whitespace, which only marks a syllable break, and collapses 3 or more of the same
+/// letter to 2. Returns the letters, the typed position of each (plus the typed length) and
+/// for each position whether a syllable break comes before it.
+fn prepare(input: &str) -> (String, Vec<usize>, Vec<bool>) {
     let mut text = String::with_capacity(input.len());
     let mut starts = Vec::new();
+    let mut breaks = vec![false];
     let mut last: Option<char> = None;
     let mut run = 0;
     let mut typed = 0;
+    let mut pending_break = false;
     for (index, ch) in input.chars().enumerate() {
+        typed = index + 1;
+        if ch.is_whitespace() {
+            pending_break = !text.is_empty();
+            last = None;
+            continue;
+        }
         run = match last {
             Some(previous) if ch.is_ascii_alphabetic() && previous.eq_ignore_ascii_case(&ch) => {
                 run + 1
@@ -955,16 +1178,30 @@ fn collapse_repeats(input: &str) -> (String, Vec<usize>) {
             _ => 1,
         };
         last = Some(ch);
-        typed = index + 1;
         if run > 2 {
             text.pop();
             starts.pop();
+            breaks.pop();
         }
+        if let Some(slot) = breaks.last_mut() {
+            *slot = *slot || pending_break;
+        }
+        pending_break = false;
         text.push(ch);
         starts.push(index);
+        breaks.push(false);
     }
     starts.push(typed);
-    (text, starts)
+    if let Some(slot) = breaks.last_mut() {
+        *slot = pending_break;
+    }
+    (text, starts, breaks)
+}
+
+fn crosses(breaks: &[bool], start: usize, end: usize) -> bool {
+    breaks
+        .get(start + 1..end)
+        .is_some_and(|inside| inside.contains(&true))
 }
 
 #[cfg(test)]
@@ -1163,6 +1400,154 @@ nay\tနေ့\t1500
     }
 
     #[test]
+    fn a_space_is_a_syllable_break_inside_a_word() {
+        let c = converter();
+        let top = |input| texts(&c, input).first().cloned();
+        assert_eq!(top("min ga lar par").as_deref(), Some("မင်္ဂလာပါ"));
+        assert_eq!(top("kyay zu tin par tal").as_deref(), Some("ကျေးဇူးတင်ပါတယ်"));
+        assert_eq!(top("kyayzu  tin "), top("kyayzutin"));
+        assert_eq!(top(" lar"), top("lar"));
+        assert!(!texts(&c, "t al").iter().any(|t| t == "တယ်"));
+        assert!(!texts(&c, "ta l").iter().any(|t| t == "တယ်"));
+        assert!(texts(&c, "kyay zu tin").iter().all(|t| !t.contains(' ')));
+    }
+
+    #[test]
+    fn a_part_word_takes_the_space_after_it() {
+        let c = converter();
+        let input = "kyay zu tin";
+        let found = c.candidates(input, &UserModel::default(), None);
+        let part = found.iter().find(|x| x.text == "ကျေးဇူး").unwrap();
+        assert_eq!(part.consumed, "kyay zu ".len());
+        assert!(found.iter().all(|x| x.consumed <= input.len()));
+        let (text, starts, breaks) = prepare("oo  ooo xx");
+        assert_eq!(text, "ooooxx");
+        assert_eq!(starts, [0, 1, 4, 6, 8, 9, 10]);
+        assert_eq!(breaks, [false, false, true, false, true, false, false]);
+    }
+
+    #[test]
+    fn a_word_typed_as_its_own_key_beats_a_variant() {
+        let dict = "kyi\tကြီး\t90000\ngyi\tဂျီ\t2000\nnay\tနေ\t3000\npar\tပါ\t9000\n\
+                    naypar\tနေပါ\t1\n";
+        let c = converter_with(dict, "");
+        let top = |input| texts(&c, input).first().cloned();
+        assert_eq!(top("gyi").as_deref(), Some("ဂျီ"));
+        assert!(texts(&c, "gyi").iter().any(|t| t == "ကြီး"));
+        assert_eq!(top("kyi").as_deref(), Some("ကြီး"));
+        let found = c.candidates("naypar", &UserModel::default(), None);
+        assert_eq!(found.first().map(|x| x.words.len()), Some(2));
+        let rare = converter_with(&dict.replace("ဂျီ\t2000", "ဂျီ\t10"), "");
+        assert_eq!(texts(&rare, "gyi").first().map(String::as_str), Some("ကြီး"));
+    }
+
+    #[test]
+    fn a_spoken_key_reaches_its_word_but_never_first_alone() {
+        let dict = "tal\tတယ်\t8000\nthi\tသည်\t9000\nkyaw\tကျော်\t500\nthu\tသူ\t3000\n";
+        let pairs = "သူ\tသည်\t5000\n";
+        let spoken = SpokenKeys::parse("သည်\ttal thi\n").unwrap();
+        let plain = converter_with(dict, pairs);
+        let with = converter_with(dict, pairs).with_spoken_keys(spoken);
+        assert!(!texts(&plain, "tal").iter().any(|t| t == "သည်"));
+        let found = texts(&with, "tal");
+        assert_eq!(found.first().map(String::as_str), Some("တယ်"));
+        assert!(found.iter().any(|t| t == "သည်"));
+        assert_eq!(texts(&with, "thi").first().map(String::as_str), Some("သည်"));
+        let after = with.candidates("tal", &UserModel::default(), Some("သူ"));
+        assert_eq!(after.first().map(|c| c.text.as_str()), Some("တယ်"));
+    }
+
+    #[test]
+    fn an_exact_alias_key_puts_its_word_first() {
+        let dict = "par\tပါ\t9000\npyi\tပြီ\t1200\np\tပြီ\t1200\nbar\tဘာ\t1500\nbr\tဘာ\t1500\n\
+                    lal\tလဲ\t1000\nll\tလဲ\t1000\nlal\tလည်း\t5000\n";
+        let aliases = Aliases::parse("ပြီ\tpyi p\nဘာ\tbar br\nလဲ\tlal ll\n").unwrap();
+        let plain = converter_with(dict, "");
+        let with = converter_with(dict, "").with_aliases(aliases);
+        let top = |c: &Converter, input| texts(c, input).first().cloned();
+        for (input, word) in [("p", "ပြီ"), ("br", "ဘာ"), ("ll", "လဲ")] {
+            assert_eq!(top(&with, input).as_deref(), Some(word), "{input}");
+            assert_eq!(texts(&with, input).iter().filter(|t| *t == word).count(), 1);
+        }
+        for input in ["pa", "par", "lal", "pp", "pyi"] {
+            assert_eq!(top(&with, input), top(&plain, input), "{input}");
+        }
+        assert_eq!(top(&with, "LL").as_deref(), Some("လဲ"));
+    }
+
+    #[test]
+    fn alias_keys_are_the_keys_after_the_first() {
+        let aliases =
+            Aliases::parse("# comment\nပြီ\tpyi p\nလား\tlar lr lrr\nမားစ်\tmars\n").unwrap();
+        assert_eq!(aliases.words("p"), ["ပြီ"]);
+        assert_eq!(aliases.words("lrr"), ["လား"]);
+        assert!(aliases.words("pyi").is_empty());
+        assert!(aliases.words("mars").is_empty());
+        for (text, line) in [("ပြီ pyi\n", 1), ("#\nပြီ\tPyi\n", 2), ("ပြီ\t\n", 1)]
+        {
+            assert_eq!(
+                Aliases::parse(text).err().map(|e| e.0),
+                Some(line),
+                "{text:?}"
+            );
+        }
+    }
+
+    fn latin_converter(keep: &str) -> Converter {
+        let dict = "konepani\tကုမ္ပဏီ\t3253\ncompany\tကုမ္ပဏီ\t3253\ntibwi\tတီဗွီ\t167\n\
+                    tv\tတီဗွီ\t167\nkat\tကဒ်\t900\ncard\tကဒ်\t900\nkat\tကတ်\t700\n\
+                    card\tကတ်\t700\nkaung\tကောင်း\t5000\n";
+        let english = EnglishKeys::parse("ကုမ္ပဏီ\tcompany\nတီဗွီ\ttv\nကဒ်\tcard\nကတ်\tcard\n").unwrap();
+        let keep = KeepLatin::parse(keep, &english);
+        converter_with(dict, "").with_latin(english, keep)
+    }
+
+    #[test]
+    fn an_english_key_offers_the_latin_as_typed_second() {
+        let c = latin_converter("tv\n");
+        assert_eq!(texts(&c, "company")[..2], ["ကုမ္ပဏီ", "company"]);
+        assert_eq!(texts(&c, "Company")[..2], ["ကုမ္ပဏီ", "Company"]);
+        assert_eq!(texts(&c, "card")[..3], ["ကဒ်", "card", "ကတ်"]);
+        let after = c.candidates("company", &UserModel::default(), Some("ကောင်း"));
+        let latin = &after[1];
+        assert_eq!((latin.text.as_str(), latin.consumed), ("company", 7));
+        assert!(latin.words.is_empty() && latin.pairs.is_empty() && latin.learn.is_empty());
+        assert_eq!(latin.last_word, None);
+    }
+
+    #[test]
+    fn a_keep_latin_key_offers_the_latin_first() {
+        let c = latin_converter("tv\n");
+        assert_eq!(texts(&c, "tv")[..2], ["tv", "တီဗွီ"]);
+        assert_eq!(texts(&c, "TV")[..2], ["TV", "တီဗွီ"]);
+        let plain = latin_converter("");
+        assert_eq!(texts(&plain, "tv")[..2], ["တီဗွီ", "tv"]);
+    }
+
+    #[test]
+    fn a_space_at_the_end_still_offers_the_latin_but_a_phrase_does_not() {
+        let c = latin_converter("tv\n");
+        let list = c.candidates("tv ", &UserModel::default(), None);
+        assert_eq!((list[0].text.as_str(), list[0].consumed), ("tv ", 3));
+        assert_eq!(texts(&c, "company ")[..2], ["ကုမ္ပဏီ", "company "]);
+        for input in [
+            "company kaung",
+            "comp any",
+            "company tv",
+            "kaung",
+            "companyy",
+        ] {
+            let list = texts(&c, input);
+            assert!(
+                !list
+                    .iter()
+                    .any(|t| t == input || t == "company" || t == "tv"),
+                "{input}: {list:?}"
+            );
+        }
+    }
+
+    #[test]
     fn english_alias_keys_are_typed_as_they_are() {
         let dict = "challsi\tချယ်လ်ဆီး\t50\nchelsea\tချယ်လ်ဆီး\t50\nbayl\tဘေလ်\t60\n\
                     bill\tဘေလ်\t60\npar\tပါ\t900\nbi\tဘိ\t30\n";
@@ -1301,6 +1686,27 @@ nay\tနေ့\t1500
     }
 
     #[test]
+    fn rimes_measured_on_typed_text() {
+        let dict = "lite\tလိုက်\t500\nein\tအိမ်\t500\nku\tကု\t500\nlal\tလဲ\t500\n\
+                    ti\tတီ\t500\npet\tပက်\t500\n";
+        let c = converter_with(dict, "");
+        for (input, expected) in [
+            ("laite", "လိုက်"),
+            ("eim", "အိမ်"),
+            ("kou", "ကု"),
+            ("lair", "လဲ"),
+            ("te", "တီ"),
+            ("pat", "ပက်"),
+        ] {
+            assert_eq!(
+                texts(&c, input).first().map(String::as_str),
+                Some(expected),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
     fn chat_spellings_of_onsets() {
         let dict = "phyit\tဖြစ်\t500\nkyayzu\tကျေးဇူး\t500\nchit\tချစ်\t500\n\
                     gyapan\tဂျပန်\t500\nthwar\tသွား\t500\npyan\tပြန်\t500\n\
@@ -1330,6 +1736,24 @@ nay\tနေ့\t1500
     }
 
     #[test]
+    fn onsets_measured_on_typed_text() {
+        let dict = "shaw\tလျှော်\t500\nchit\tချစ်\t500\ndi\tဒီ\t500\nywar\tရွာ\t500\n";
+        let c = converter_with(dict, "");
+        for (input, expected) in [
+            ("lyaw", "လျှော်"),
+            ("chyit", "ချစ်"),
+            ("dhi", "ဒီ"),
+            ("yar", "ရွာ"),
+        ] {
+            assert_eq!(
+                texts(&c, input).first().map(String::as_str),
+                Some(expected),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
     fn three_or_more_repeated_letters_count_as_two() {
         let dict = "kaung\tကောင်း\t500\nkg\tကောင်း\t500\nlar\tလား\t500\nlrr\tလား\t500\n\
                     kalloyi\tကယ်လ်လိုရီ\t50\n";
@@ -1344,12 +1768,13 @@ nay\tနေ့\t1500
             texts(&c, "kallloyi").first().map(String::as_str),
             Some("ကယ်လ်လိုရီ")
         );
+        let collapse = |input| {
+            let (text, starts, _) = prepare(input);
+            (text, starts)
+        };
+        assert_eq!(collapse("lrrr"), ("lrr".to_string(), vec![0, 1, 3, 4]));
         assert_eq!(
-            collapse_repeats("lrrr"),
-            ("lrr".to_string(), vec![0, 1, 3, 4])
-        );
-        assert_eq!(
-            collapse_repeats("Rrr''''"),
+            collapse("Rrr''''"),
             ("Rr''''".to_string(), vec![0, 2, 3, 4, 5, 6, 7])
         );
     }

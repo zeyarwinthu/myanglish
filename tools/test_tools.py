@@ -10,12 +10,13 @@ import tomllib  # noqa: E402
 
 from build_dict import (  # noqa: E402
     build, codepoints, collapse_repeats, combine_parts, count_syllables, pair_rows, parse_pairs, parse_unigrams,
-    split_pair,
+    split_pair, with_english_keys,
 )
 from myanglish_spec import (  # noqa: E402
-    CANONICAL_KEYS_FILE, SpecError, load_junk_tokens, load_overrides, load_spec, load_token_fixes,
-    parse_overrides, parse_token_fixes, read_tables,
+    CANONICAL_KEYS_FILE, SpecError, load_english_keys, load_junk_tokens, load_keep_latin, load_overrides, load_spec,
+    load_token_fixes, parse_keep_latin, parse_overrides, parse_token_fixes, read_tables,
 )
+from import_myx import convert as convert_myx  # noqa: E402
 from import_testset import import_rows, latin_problem, myanmar_problem, read_csv, split_for  # noqa: E402
 from review_report import (  # noqa: E402
     BEGIN, END, TODO, alias_rows, render, replace_generated, spec_rows, usage_by_row,
@@ -174,17 +175,17 @@ class BuildTests(unittest.TestCase):
             "များ၊\t10\n", "များ\t5\n", "ပါ။\t4\n", "(၁)\t7\n", "(က)\t3\n", "😍\t9\n", "COVID\t4\n",
             "...\t2\n", "၁ဝ\t6\n", "၁ဝရက်\t2\n", "၂ဝဝ၁ခု\t1\n", "ဝင်\t8\n", "၅ဝင်\t1\n",
             "၄င်း၊\t3\n", "၎င်း\t5\n", "ကကျွန်ုပ်\t9\n", "ဒုန်း.ဒုန်း\t4\n", "ဒုန်းဒုန်း\t1\n",
-            "ok.ok\t2\n",
+            "ok.ok\t2\n", "၏\t6\n", "၍\t3\n", "၌။\t2\n",
         ]
         fixes = {"၄င်း": "၎င်း"}
         junk = {"ကကျွန်ုပ်"}
         counts, stats, _ = parse_unigrams(lines, fixes, junk)
         self.assertEqual(counts, Counter({
             "များ": 15, "ဝင်": 8, "၎င်း": 8, "ပါ": 4, "၁၀ရက်": 2, "၂၀၀၁ခု": 1, "၅ဝင်": 1,
-            "ဒုန်းဒုန်း": 5,
+            "ဒုန်းဒုန်း": 5, "၏": 6, "၍": 3, "၌": 2,
         }))
         self.assertEqual(stats["'.' removed between Myanmar letters"], 1)
-        self.assertEqual(stats["trailing punctuation removed"], 3)
+        self.assertEqual(stats["trailing punctuation removed"], 4)
         self.assertEqual(stats["bracketed tokens skipped"], 2)
         self.assertEqual(stats["tokens with no Myanmar letters skipped"], 5)
         self.assertEqual(stats["\u101d changed to \u1040 next to digits"], 3)
@@ -308,6 +309,51 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(overrides["လား"], ["lar", "lr", "lrr"])
         self.assertEqual(overrides["တယ်"], ["tal", "tl", "dl"])
 
+    def test_adds_english_keys_after_the_own_keys(self):
+        spec = load_spec(ROOT / "spec")
+        overrides = {"ဆဲလ်": ["sall"], "ပါ": ["par", "pr"]}
+        english = {"ကုမ္ပဏီ": ["company"], "ဆဲလ်": ["cell", "sall"], "abc": ["abc"]}
+        merged, notes = with_english_keys(overrides, english, spec)
+        self.assertEqual(merged["ကုမ္ပဏီ"], ["konepani", "company"])
+        self.assertEqual(merged["ဆဲလ်"], ["sall", "cell"])
+        self.assertEqual(merged["ပါ"], ["par", "pr"])
+        self.assertNotIn("abc", merged)
+        self.assertIn("abc: English keys not applied", "\n".join(notes))
+        self.assertEqual(overrides, {"ဆဲလ်": ["sall"], "ပါ": ["par", "pr"]})
+        rows, _, _ = build(Counter({"ကုမ္ပဏီ": 90}), spec, top=1, overrides=merged)
+        self.assertEqual(rows, [("company", "ကုမ္ပဏီ", 90), ("konepani", "ကုမ္ပဏီ", 90)])
+
+    def test_english_key_files_load(self):
+        english = load_english_keys(ROOT / "spec")
+        self.assertEqual(english["ကုမ္ပဏီ"], ["company"])
+        self.assertEqual(english["ကီလိုမီတာ"], ["kilometer", "kilometre", "km"])
+        overrides = load_overrides(ROOT / "spec")
+        self.assertEqual(overrides["နယူးယောက်"], ["nayuyauk", "newyork"])
+        self.assertNotIn("ကုမ္ပဏီ", overrides)
+
+    def test_keep_latin_keys_are_english_keys(self):
+        known = {key for keys in load_english_keys(ROOT / "spec").values() for key in keys}
+        keep = load_keep_latin(ROOT / "spec")
+        self.assertIn((4, "tv"), keep)
+        for line_no, key in keep:
+            self.assertIn(key, known, f"keep-latin.txt line {line_no}: {key} is not in english-keys.tsv")
+
+    def test_parses_keep_latin_file(self):
+        self.assertEqual(parse_keep_latin(["# comment\n", "tv\n", "\n", " km \n"]), [(2, "tv"), (4, "km")])
+        for bad in (["TV\n"], ["tv km\n"], ["e-mail\n"]):
+            with self.assertRaises(SpecError):
+                parse_keep_latin(bad)
+
+    def test_drops_one_syllable_repeated_three_or_more_times(self):
+        spec = load_spec(ROOT / "spec")
+        counts = Counter({"အအအအအ": 90, "အိုအိုအို": 80, "အိုအို": 70, "ဟဟဟ": 60, "ပါပါပါ": 50, "ကလေးလေး": 40})
+        dropped = []
+        rows, _, _ = build(counts, spec, top=6, overrides={"ပါပါပါ": ["parparpar"]}, dropped=dropped)
+        self.assertEqual(dropped, [("အအအအအ", 90), ("အိုအိုအို", 80), ("ဟဟဟ", 60)])
+        self.assertEqual({word for _, word, _ in rows}, {"အိုအို", "ပါပါပါ", "ကလေးလေး"})
+        rows, _, _ = build(Counter({"အအအ": 5}), spec, top=1)
+        self.assertEqual(rows, [])
+
     def test_collapses_three_or_more_repeated_letters_in_keys(self):
         spec = load_spec(ROOT / "spec")
         word = "ကယ်လ်လိုရီ"
@@ -352,7 +398,8 @@ class ReviewReportTests(unittest.TestCase):
         spec = load_spec(ROOT / "spec")
         counts = Counter({"ချယ်လ်ဆီး": 50, "ဘေလ်": 40, "မာ": 30})
         usage = usage_by_row(counts, spec, top=3)
-        aliases = alias_rows(counts, spec, usage, {"ချယ်လ်ဆီး": ["challsi", "chelsea"]})
+        keys, _ = with_english_keys({}, {"ချယ်လ်ဆီး": ["chelsea"]}, spec)
+        aliases = alias_rows(counts, spec, usage, keys)
         self.assertEqual(aliases, [
             (50, "ချယ်လ်ဆီး", "challsi", ["challsi", "chelsea"]),
             (40, "ဘေလ်", "bayl", None),
@@ -361,6 +408,7 @@ class ReviewReportTests(unittest.TestCase):
         lines = render(rows, usage, [], {}, 3, aliases).splitlines()
         self.assertIn("| 50 | ချယ်လ်ဆီး | `challsi` | `challsi` `chelsea` |", lines)
         self.assertIn("| 40 | ဘေလ် | `bayl` | no alias yet |", lines)
+        self.assertIn("| Count | Word | Spelling key | Keys in `key-overrides.tsv` and `english-keys.tsv` |", lines)
 
     def test_replaces_only_the_generated_part(self):
         body = f"{BEGIN}\nnew\n{END}"
@@ -424,6 +472,30 @@ class ImportTestsetTests(unittest.TestCase):
             path.write_text("myanglish,myanmar\nsar,စား\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 read_csv(path)
+
+
+class ImportMyxTests(unittest.TestCase):
+    def test_removes_punctuation_and_leaves_out_english_and_digits(self):
+        rows = [(n + 2, {"myanmar": myanmar, "myanglish": latin}) for n, (myanmar, latin) in enumerate([
+            ("ထမင်းစားပြီးပြီလား?", "Htamin sar pyi p lar?"),
+            ("ဟုတ်ကဲ့၊ သွားမယ်။", "Hote kae, thwar mal."),
+            ("Facebook သုံးလား", "Facebook thone lar"),
+            ("၅ နာရီ", "5 nar yi"),
+            ("ငါး နာရီ", "5 nar yi"),
+        ])]
+        kept, flagged, stats, left = convert_myx(rows, {})
+        self.assertEqual([row[:3] for row in kept], [
+            ("Htamin sar pyi p lar", "ထမင်းစားပြီးပြီလား", "myx"),
+            ("Hote kae thwar mal", "ဟုတ်ကဲ့ သွားမယ်", "myx"),
+        ])
+        self.assertEqual(left, Counter({"English words": 1, "digits": 2}))
+        self.assertEqual(flagged, [])
+        self.assertEqual([row[3] for row in kept], [split_for(row[1], 50, "dev") for row in kept])
+
+    def test_split_is_fixed_and_about_half_dev(self):
+        splits = [split_for(f"စာ{i}", 50, "dev") for i in range(2000)]
+        self.assertEqual(set(splits), {"dev", "holdout"})
+        self.assertTrue(0.45 < splits.count("dev") / len(splits) < 0.55, splits.count("dev"))
 
 
 class TuneTests(unittest.TestCase):

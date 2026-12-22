@@ -30,6 +30,14 @@ pub enum Digits {
     Myanmar,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Space {
+    #[default]
+    Syllable,
+    Convert,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     pub dict_path: Option<PathBuf>,
@@ -37,6 +45,7 @@ pub struct Config {
     pub predictions: bool,
     pub punctuation: Punctuation,
     pub digits: Digits,
+    pub space: Space,
 }
 
 impl Default for Config {
@@ -47,6 +56,7 @@ impl Default for Config {
             predictions: true,
             punctuation: Punctuation::default(),
             digits: Digits::default(),
+            space: Space::default(),
         }
     }
 }
@@ -64,6 +74,8 @@ struct ConfigFile {
     punctuation: Punctuation,
     #[serde(default)]
     digits: Digits,
+    #[serde(default)]
+    space: Space,
 }
 
 fn on() -> bool {
@@ -105,6 +117,7 @@ impl Config {
             predictions: file.predictions,
             punctuation: file.punctuation,
             digits: file.digits,
+            space: file.space,
         })
     }
 
@@ -113,6 +126,7 @@ impl Config {
             predictions: self.predictions,
             myanmar_punctuation: self.punctuation == Punctuation::Myanmar,
             myanmar_digits: self.digits == Digits::Myanmar,
+            syllable_space: self.space == Space::Syllable,
         }
     }
 }
@@ -131,6 +145,7 @@ mod tests {
                 predictions: true,
                 punctuation: Punctuation::Myanmar,
                 digits: Digits::Latin,
+                space: Space::Syllable,
             }
         );
         assert_eq!(Config::default().options(), Options::default());
@@ -147,12 +162,28 @@ mod tests {
                 predictions: true,
                 myanmar_punctuation: false,
                 myanmar_digits: true,
+                syllable_space: true,
             }
         );
         for text in [r#"digits = "arabic""#, r#"punctuation = "none""#] {
             let err = Config::parse(text).unwrap_err();
             assert!(err.contains("unknown variant"), "{text}: {err}");
         }
+    }
+
+    #[test]
+    fn space_can_convert_as_in_the_japanese_ime() {
+        let config = Config::parse("space = \"convert\"\n").unwrap();
+        assert_eq!(config.space, Space::Convert);
+        assert!(!config.options().syllable_space);
+        assert!(
+            Config::parse("space = \"syllable\"")
+                .unwrap()
+                .options()
+                .syllable_space
+        );
+        let err = Config::parse(r#"space = "break""#).unwrap_err();
+        assert!(err.contains("unknown variant"), "{err}");
     }
 
     #[test]

@@ -21,6 +21,7 @@ pub struct Options {
     pub predictions: bool,
     pub myanmar_punctuation: bool,
     pub myanmar_digits: bool,
+    pub syllable_space: bool,
 }
 
 impl Default for Options {
@@ -29,6 +30,7 @@ impl Default for Options {
             predictions: true,
             myanmar_punctuation: true,
             myanmar_digits: false,
+            syllable_space: true,
         }
     }
 }
@@ -52,6 +54,7 @@ pub enum Action {
     Pick(usize),
     Digit(char),
     Accept,
+    AcceptLatin,
     Escape,
     Backspace,
     Eat,
@@ -86,13 +89,16 @@ pub fn decide(key: Key, step: Option<Step>, options: Options) -> Action {
         return Action::Digit(ch);
     }
     let predictions = options.predictions;
+    let syllables = options.syllable_space;
     match (key.vk, step) {
+        (VK_RETURN, Step::Typing) if !syllables || key.shift => Action::AcceptLatin,
         (VK_RETURN, _) => Action::Accept,
         (VK_ESCAPE, _) => Action::Escape,
         (VK_BACK, _) => Action::Backspace,
         (VK_LEFT | VK_RIGHT | VK_HOME | VK_END | VK_DELETE | VK_PRIOR | VK_NEXT | VK_INSERT, _) => {
             Action::Eat
         }
+        (VK_SPACE, Step::Typing) if syllables => Action::Type(' '),
         (VK_SPACE, Step::Typing) => Action::Convert,
         (VK_DOWN | VK_UP | VK_TAB, Step::Typing) if predictions => Action::Focus,
         (VK_DOWN | VK_UP, Step::Typing) => Action::Convert,
@@ -229,6 +235,13 @@ mod tests {
         }
     }
 
+    fn convert_mode(predictions: bool) -> Options {
+        Options {
+            syllable_space: false,
+            ..with(predictions)
+        }
+    }
+
     fn key(vk: VIRTUAL_KEY) -> Key {
         Key {
             vk,
@@ -302,12 +315,8 @@ mod tests {
     }
 
     #[test]
-    fn enter_esc_and_backspace_act_on_the_word_in_every_step() {
-        for (vk, action) in [
-            (VK_RETURN, Action::Accept),
-            (VK_ESCAPE, Action::Escape),
-            (VK_BACK, Action::Backspace),
-        ] {
+    fn esc_and_backspace_act_on_the_word_in_every_step() {
+        for (vk, action) in [(VK_ESCAPE, Action::Escape), (VK_BACK, Action::Backspace)] {
             for step in IN_A_WORD {
                 assert_eq!(decide(key(vk), step, with(true)), action, "{vk:?} {step:?}");
                 assert_eq!(
@@ -321,11 +330,68 @@ mod tests {
     }
 
     #[test]
-    fn space_shows_word_one_then_opens_the_list_then_steps() {
+    fn enter_inserts_word_one_and_shift_enter_the_latin() {
+        let typing = Some(Step::Typing);
+        let convert = convert_mode(true);
+        assert_eq!(decide(key(VK_RETURN), typing, with(true)), Action::Accept);
+        assert_eq!(
+            decide(shifted(VK_RETURN), typing, with(false)),
+            Action::AcceptLatin
+        );
+        assert_eq!(decide(key(VK_RETURN), typing, convert), Action::AcceptLatin);
+        assert_eq!(
+            decide(shifted(VK_RETURN), typing, convert),
+            Action::AcceptLatin
+        );
+        for step in [Some(Step::Word), Some(Step::List)] {
+            for options in [with(true), with(false), convert] {
+                assert_eq!(decide(key(VK_RETURN), step, options), Action::Accept);
+                assert_eq!(decide(shifted(VK_RETURN), step, options), Action::Accept);
+            }
+        }
+        assert_eq!(decide(key(VK_RETURN), None, with(true)), Action::Pass);
+        assert_eq!(decide(key(VK_RETURN), None, convert), Action::Pass);
+    }
+
+    #[test]
+    fn space_is_a_syllable_break_while_typing() {
+        let typing = Some(Step::Typing);
+        for predictions in [true, false] {
+            let options = with(predictions);
+            assert_eq!(decide(key(VK_SPACE), typing, options), Action::Type(' '));
+            assert_eq!(
+                decide(shifted(VK_SPACE), typing, options),
+                Action::Type(' ')
+            );
+            assert_eq!(
+                decide(key(VK_SPACE), Some(Step::Word), options),
+                Action::Next
+            );
+            assert_eq!(
+                decide(key(VK_SPACE), Some(Step::List), options),
+                Action::Next
+            );
+            assert_eq!(
+                decide(shifted(VK_SPACE), Some(Step::List), options),
+                Action::Previous
+            );
+            assert_eq!(decide(key(VK_SPACE), None, options), Action::Pass);
+            assert_eq!(
+                decide(ctrl(VK_SPACE), typing, options),
+                Action::InsertThenPass
+            );
+        }
+        assert_eq!(decide(key(VK_TAB), typing, with(true)), Action::Focus);
+        assert_eq!(decide(key(VK_DOWN), typing, with(false)), Action::Convert);
+    }
+
+    #[test]
+    fn in_convert_mode_space_shows_word_one_then_opens_the_list_then_steps() {
         let typing = Some(Step::Typing);
         let word = Some(Step::Word);
         let list = Some(Step::List);
         for predictions in [true, false] {
+            let with = convert_mode;
             assert_eq!(
                 decide(key(VK_SPACE), typing, with(predictions)),
                 Action::Convert

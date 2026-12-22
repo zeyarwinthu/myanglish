@@ -13,7 +13,7 @@ use kwic::Corpus;
 const PAGE: usize = 9;
 const KWIC_LINES: usize = 5;
 const BENCH_LETTERS: usize = 20;
-const SPLITS: [&str; 2] = ["tune", "holdout"];
+const SPLITS: [&str; 3] = ["tune", "dev", "holdout"];
 const GATE_MIN_PAIRS: usize = 1000;
 const GATE_TOP5_PERCENT: f64 = 90.0;
 const BENCH_ROUNDS: usize = 10;
@@ -37,14 +37,21 @@ Type Myanglish and press Enter to add it to the input. Then:
 const USAGE: &str = "\
 usage:
   engine-cli [--dict PATH] [--spec DIR] [--user PATH] [--corpus FILE ...]
-  engine-cli eval [--dict PATH] [--spec DIR] [--split tune|holdout|all] [--gate] [FILE]
+  engine-cli eval [--dict PATH] [--spec DIR] [--split tune|dev|holdout|all]
+                  [--gate|--chunks|--phrase] [FILE]
   engine-cli build-dict [--dict PATH] [--spec DIR] [--out DIR]
   engine-cli bench [--dict PATH] [--spec DIR] [--rounds N] [FILE]
 
 Without --dict, data/dict.tsv is used if it exists, else the sample dictionary.
 --dict may also name a folder made by build-dict (binary mode; --spec is then not used).
 eval reads myanglish<TAB>myanmar[<TAB>topic<TAB>split] lines from FILE (default
-data/testset.tsv, made by tools/import_testset.py). --split picks the tune or holdout rows.
+data/testset.tsv, made by tools/import_testset.py). --split picks the tune, dev or holdout
+rows. Misses are never printed for holdout rows. CER is the character error rate of
+candidate 1 (edit distance over characters, spaces ignored).
+--chunks types each space-separated chunk alone and commits its candidate 1, as a user
+pressing Space after each word does (a part word is followed by candidate 1 of the rest).
+Each phrase starts a new engine, so picks never carry over (use a build-dict folder).
+--phrase types the spaces too, as syllable breaks, and converts the whole phrase at once.
 --gate checks the Phase 1 gate: top-5 >= 90% on the holdout rows of a test set with at
 least 1,000 pairs (it prints \"waiting on data\" until then).
 The REPL learns picks in --user (default target/user.tsv); eval and bench start with no
@@ -66,6 +73,8 @@ enum Command {
 struct EvalOptions {
     split: Option<&'static str>,
     gate: bool,
+    chunks: bool,
+    phrase: bool,
 }
 
 struct Args {
@@ -109,6 +118,7 @@ fn run_command(args: Args) -> Result<(), String> {
         Command::Repl | Command::Eval(..) => {}
     }
     let dict_path = args.config.dict_path.clone();
+    let config = args.config.clone();
     let mut engine = Engine::new(args.config).map_err(|e| e.to_string())?;
     println!(
         "Dictionary: {} ({} words, {} word pairs)",
@@ -118,7 +128,7 @@ fn run_command(args: Args) -> Result<(), String> {
     );
     match args.command {
         Command::Repl => repl(&mut engine, &args.corpus).map_err(|e| e.to_string()),
-        Command::Eval(file, options) => eval(&mut engine, &file, options),
+        Command::Eval(file, options) => eval(&mut engine, &config, &file, options),
         Command::BuildDict(_) | Command::Bench(..) => Ok(()),
     }
 }
@@ -169,6 +179,8 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut rounds = None;
     let mut split: Option<&'static str> = None;
     let mut gate = false;
+    let mut chunks = false;
+    let mut phrase = false;
     let mut dict = None;
     let mut spec = None;
     let mut user = None;
@@ -187,11 +199,18 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
                 split = match name.as_str() {
                     "all" => None,
                     "tune" => Some("tune"),
+                    "dev" => Some("dev"),
                     "holdout" => Some("holdout"),
-                    _ => return Err(format!("--split {name:?} must be tune, holdout or all")),
+                    _ => {
+                        return Err(format!(
+                            "--split {name:?} must be tune, dev, holdout or all"
+                        ));
+                    }
                 };
             }
             "--gate" => gate = true,
+            "--chunks" => chunks = true,
+            "--phrase" => phrase = true,
             "--rounds" => {
                 let n = value("--rounds")?;
                 rounds = Some(
@@ -237,7 +256,12 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             let split = if gate { Some("holdout") } else { split.take() };
             Command::Eval(
                 file.unwrap_or_else(|| root.join("data").join("testset.tsv")),
-                EvalOptions { split, gate },
+                EvalOptions {
+                    split,
+                    gate,
+                    chunks: std::mem::take(&mut chunks),
+                    phrase: std::mem::take(&mut phrase),
+                },
             )
         }
         Some("build-dict") => Command::BuildDict(out.take()),
@@ -266,6 +290,14 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     if split.is_some() || (gate && !matches!(command, Command::Eval(..))) {
         return Err(format!(
             "--split and --gate are only for eval, and not together\n{USAGE}"
+        ));
+    }
+    if chunks
+        || phrase
+        || matches!(command, Command::Eval(_, o) if [o.gate, o.chunks, o.phrase].iter().filter(|&&on| on).count() > 1)
+    {
+        return Err(format!(
+            "--chunks and --phrase are only for eval, and not with --gate or each other\n{USAGE}"
         ));
     }
     if corpus.is_empty() {
@@ -443,7 +475,12 @@ fn show(state: &State) {
     }
 }
 
-fn eval(engine: &mut Engine, path: &Path, options: EvalOptions) -> Result<(), String> {
+fn eval(
+    engine: &mut Engine,
+    config: &EngineConfig,
+    path: &Path,
+    options: EvalOptions,
+) -> Result<(), String> {
     let rows = read_testset(path)?;
     let mut selected: Vec<&TestRow> = Vec::new();
     for row in &rows {
@@ -462,48 +499,68 @@ fn eval(engine: &mut Engine, path: &Path, options: EvalOptions) -> Result<(), St
             selected.push(row);
         }
     }
-    println!("Test set: {} (spaces are ignored)", path.display());
+    if options.phrase {
+        println!("Test set: {} (spaces are typed)", path.display());
+    } else {
+        println!("Test set: {} (spaces are ignored)", path.display());
+    }
     if let Some(split) = options.split {
         println!("Split: {split} ({} of {} rows)", selected.len(), rows.len());
     }
+    if options.chunks {
+        println!("Mode: chunks (candidate 1 of each space-separated chunk, as with Space)");
+    }
+    if options.phrase {
+        println!("Mode: phrase (spaces are syllable breaks; the whole phrase converts at once)");
+    }
+    let scratch =
+        std::env::temp_dir().join(format!("myanglish-eval-chunks-{}.tsv", std::process::id()));
     let mut total = Score::default();
     let mut topics: BTreeMap<&str, Score> = BTreeMap::new();
     let mut timings: Vec<Duration> = Vec::new();
+    let mut hidden = 0;
     for row in &selected {
         let expected = strip_spaces(&row.expected);
-        engine.reset();
-        let mut state = engine.state();
-        let mut committed = String::new();
-        for ch in row.latin.chars().filter(|c| !c.is_whitespace()) {
-            let start = Instant::now();
-            let result = engine.key(ch);
-            timings.push(start.elapsed());
-            if let Some(text) = result.commit {
-                committed.push_str(&text);
-            }
-            state = result.state;
-        }
-        let options: Vec<String> = if state.candidates.is_empty() {
-            vec![committed.clone()]
+        let outcome = if options.chunks {
+            let typed = type_chunks(config, &scratch, &row.latin, &expected, &mut timings);
+            let _ = std::fs::remove_file(&scratch);
+            typed?
         } else {
-            state
-                .candidates
-                .iter()
-                .map(|c| format!("{committed}{c}"))
-                .collect()
+            type_whole(engine, &row.latin, &expected, options.phrase, &mut timings)
         };
-        let rank = options.iter().position(|c| strip_spaces(c) == expected);
-        total.add(rank);
+        let expected_chars: Vec<char> = expected.chars().collect();
+        let got_chars: Vec<char> = strip_spaces(&outcome.first).chars().collect();
+        let edits = edit_distance(&got_chars, &expected_chars);
+        total.add(outcome.rank, edits, expected_chars.len());
         if let Some(topic) = row.topic.as_deref() {
-            topics.entry(topic).or_default().add(rank);
+            topics
+                .entry(topic)
+                .or_default()
+                .add(outcome.rank, edits, expected_chars.len());
         }
-        if rank != Some(0) {
-            let shown: Vec<&str> = options.iter().take(5).map(String::as_str).collect();
-            let place = rank.map_or("not found".to_string(), |r| format!("rank {}", r + 1));
+        if outcome.rank == Some(0) {
+            continue;
+        }
+        if row.split.as_deref() == Some("holdout") {
+            hidden += 1;
+            continue;
+        }
+        if options.chunks {
+            println!(
+                "  miss: {} -> {expected}; got {} ({edits} edits)",
+                row.latin, outcome.first
+            );
+            for line in &outcome.details {
+                println!("    {line}");
+            }
+        } else {
+            let place = outcome
+                .rank
+                .map_or("not found".to_string(), |r| format!("rank {}", r + 1));
             println!(
                 "  miss ({place}): {} -> {expected}; got {}",
                 row.latin,
-                shown.join(" | ")
+                outcome.details.join(" | ")
             );
         }
     }
@@ -511,27 +568,55 @@ fn eval(engine: &mut Engine, path: &Path, options: EvalOptions) -> Result<(), St
     if total.count == 0 {
         return Err(format!("{}: no test lines", path.display()));
     }
+    if hidden > 0 {
+        println!("  ({hidden} misses in holdout rows are not shown)");
+    }
     println!("{} phrases", total.count);
+    if options.chunks {
+        println!(
+            "right (candidate 1 per chunk): {}/{} ({:.1}%)",
+            total.top1,
+            total.count,
+            percent(total.top1, total.count)
+        );
+    } else {
+        println!(
+            "top-1: {}/{} ({:.1}%)",
+            total.top1,
+            total.count,
+            percent(total.top1, total.count)
+        );
+        println!(
+            "top-5: {}/{} ({:.1}%)",
+            total.top5,
+            total.count,
+            percent(total.top5, total.count)
+        );
+    }
     println!(
-        "top-1: {}/{} ({:.1}%)",
-        total.top1,
-        total.count,
-        percent(total.top1, total.count)
-    );
-    println!(
-        "top-5: {}/{} ({:.1}%)",
-        total.top5,
-        total.count,
-        percent(total.top5, total.count)
+        "CER: {:.1}% ({} edits in {} characters)",
+        percent(total.edits, total.chars),
+        total.edits,
+        total.chars
     );
     if topics.len() > 1 {
         for (topic, score) in &topics {
-            println!(
-                "  {topic}: {} phrases, top-1 {:.1}%, top-5 {:.1}%",
-                score.count,
-                percent(score.top1, score.count),
-                percent(score.top5, score.count)
-            );
+            if options.chunks {
+                println!(
+                    "  {topic}: {} phrases, right {:.1}%, CER {:.1}%",
+                    score.count,
+                    percent(score.top1, score.count),
+                    percent(score.edits, score.chars)
+                );
+            } else {
+                println!(
+                    "  {topic}: {} phrases, top-1 {:.1}%, top-5 {:.1}%, CER {:.1}%",
+                    score.count,
+                    percent(score.top1, score.count),
+                    percent(score.top5, score.count),
+                    percent(score.edits, score.chars)
+                );
+            }
         }
     }
     timings.sort_unstable();
@@ -561,15 +646,153 @@ fn eval(engine: &mut Engine, path: &Path, options: EvalOptions) -> Result<(), St
     Ok(())
 }
 
+struct Outcome {
+    first: String,
+    rank: Option<usize>,
+    details: Vec<String>,
+}
+
+fn type_whole(
+    engine: &mut Engine,
+    latin: &str,
+    expected: &str,
+    spaces: bool,
+    timings: &mut Vec<Duration>,
+) -> Outcome {
+    engine.reset();
+    let mut state = engine.state();
+    let mut committed = String::new();
+    let typed = if spaces {
+        latin.split_whitespace().collect::<Vec<_>>().join(" ")
+    } else {
+        strip_spaces(latin)
+    };
+    for ch in typed.chars() {
+        let start = Instant::now();
+        let result = engine.key(ch);
+        timings.push(start.elapsed());
+        if let Some(text) = result.commit {
+            committed.push_str(&text);
+        }
+        state = result.state;
+    }
+    let options: Vec<String> = if state.candidates.is_empty() {
+        vec![committed.clone()]
+    } else {
+        state
+            .candidates
+            .iter()
+            .map(|c| format!("{committed}{c}"))
+            .collect()
+    };
+    let rank = options.iter().position(|c| strip_spaces(c) == expected);
+    Outcome {
+        first: options.first().cloned().unwrap_or_default(),
+        rank,
+        details: options.into_iter().take(5).collect(),
+    }
+}
+
+fn type_chunks(
+    config: &EngineConfig,
+    scratch: &Path,
+    latin: &str,
+    expected: &str,
+    timings: &mut Vec<Duration>,
+) -> Result<Outcome, String> {
+    let _ = std::fs::remove_file(scratch);
+    if config.user_path.is_file() {
+        std::fs::copy(&config.user_path, scratch)
+            .map_err(|e| format!("{}: {e}", config.user_path.display()))?;
+    }
+    let mut engine = Engine::new(EngineConfig {
+        user_path: scratch.to_path_buf(),
+        ..config.clone()
+    })
+    .map_err(|e| e.to_string())?;
+    let mut text = String::new();
+    let mut details = Vec::new();
+    for chunk in latin.split_whitespace() {
+        let mut got = String::new();
+        let mut state = engine.state();
+        for ch in chunk.chars() {
+            let start = Instant::now();
+            let result = engine.key(ch);
+            timings.push(start.elapsed());
+            if let Some(committed) = result.commit {
+                got.push_str(&committed);
+            }
+            state = result.state;
+        }
+        let list: Vec<String> = state
+            .candidates
+            .iter()
+            .zip(&state.consumed)
+            .take(5)
+            .map(|(candidate, &used)| {
+                let rest: String = state.preedit.chars().skip(used).collect();
+                if rest.is_empty() {
+                    candidate.clone()
+                } else {
+                    format!("{candidate}+{rest}")
+                }
+            })
+            .collect();
+        got.push_str(&commit_first(&mut engine));
+        details.push(format!("{chunk} -> {got} [{}]", list.join(" | ")));
+        text.push_str(&got);
+    }
+    let rank = (strip_spaces(&text) == expected).then_some(0);
+    Ok(Outcome {
+        first: text,
+        rank,
+        details,
+    })
+}
+
+fn commit_first(engine: &mut Engine) -> String {
+    let mut out = String::new();
+    loop {
+        let before = engine.state().preedit.chars().count();
+        if before == 0 {
+            return out;
+        }
+        let commit = engine.commit(0);
+        out.push_str(&commit.text);
+        if commit.state.preedit.chars().count() >= before {
+            out.push_str(&engine.commit_raw());
+            return out;
+        }
+    }
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    for (i, &x) in a.iter().enumerate() {
+        let mut current = Vec::with_capacity(b.len() + 1);
+        current.push(i + 1);
+        for (j, &y) in b.iter().enumerate() {
+            let substitute = previous[j] + usize::from(x != y);
+            let delete = previous[j + 1] + 1;
+            let insert = current[j] + 1;
+            current.push(substitute.min(delete).min(insert));
+        }
+        previous = current;
+    }
+    previous[b.len()]
+}
+
 #[derive(Default)]
 struct Score {
     count: usize,
     top1: usize,
     top5: usize,
+    edits: usize,
+    chars: usize,
 }
 
 impl Score {
-    fn add(&mut self, rank: Option<usize>) {
+    fn add(&mut self, rank: Option<usize>, edits: usize, chars: usize) {
         self.count += 1;
         if rank == Some(0) {
             self.top1 += 1;
@@ -577,6 +800,8 @@ impl Score {
         if rank.is_some_and(|r| r < 5) {
             self.top5 += 1;
         }
+        self.edits += edits;
+        self.chars += chars;
     }
 }
 
@@ -609,7 +834,7 @@ fn read_testset(path: &Path) -> Result<Vec<TestRow>, String> {
             && !SPLITS.contains(&split)
         {
             return Err(format!(
-                "{}:{}: split {split:?} is not tune or holdout",
+                "{}:{}: split {split:?} is not tune, dev or holdout",
                 path.display(),
                 index + 1
             ));
@@ -784,10 +1009,76 @@ mod tests {
             let error = read_testset(&path).err().unwrap_or_default();
             let _ = std::fs::remove_file(&path);
             assert!(
-                error.ends_with(":1: split \"test\" is not tune or holdout")
+                error.ends_with(":1: split \"test\" is not tune, dev or holdout")
                     || error.contains(":1: expected"),
                 "{error}"
             );
         }
+    }
+
+    fn sample_config(name: &str) -> EngineConfig {
+        let root = workspace_root();
+        EngineConfig {
+            dict_path: root.join("engine/tests/data/sample_dict.tsv"),
+            spec_dir: root.join("spec"),
+            user_path: std::env::temp_dir()
+                .join(format!("myanglish-{name}-user-{}.tsv", std::process::id())),
+        }
+    }
+
+    #[test]
+    fn edit_distance_counts_characters() {
+        let chars = |s: &str| s.chars().collect::<Vec<char>>();
+        assert_eq!(edit_distance(&chars("နေကောင်းလား"), &chars("နေကောင်းလား")), 0);
+        assert_eq!(edit_distance(&chars("နေကောင်းလာ"), &chars("နေကောင်းလား")), 1);
+        assert_eq!(edit_distance(&chars(""), &chars("လား")), 3);
+        assert_eq!(edit_distance(&chars("kitten"), &chars("sitting")), 3);
+    }
+
+    #[test]
+    fn chunks_commit_candidate_one_of_each_chunk() {
+        let config = sample_config("chunks");
+        let scratch = std::env::temp_dir().join(format!(
+            "myanglish-chunks-scratch-{}.tsv",
+            std::process::id()
+        ));
+        let mut timings = Vec::new();
+        let whole = type_chunks(&config, &scratch, "naykaunglar", "", &mut timings).unwrap();
+        let split = type_chunks(&config, &scratch, "nay kaung lar", "", &mut timings).unwrap();
+        let part = type_chunks(&config, &scratch, "kyayzutin", "", &mut timings).unwrap();
+        let _ = std::fs::remove_file(&scratch);
+        assert_eq!(whole.first, "နေကောင်းလား");
+        assert_eq!(split.first, "နေကောင်းလား");
+        assert_eq!(split.details.len(), 3);
+        assert!(
+            split.details[2].starts_with("lar -> လား ["),
+            "{:?}",
+            split.details
+        );
+        assert_eq!(part.first, "ကျေးဇူးတင်");
+        assert!(!config.user_path.exists());
+    }
+
+    #[test]
+    fn phrase_mode_types_spaces_as_syllable_breaks() {
+        let config = sample_config("phrase");
+        let mut engine = Engine::new(config.clone()).unwrap();
+        let mut timings = Vec::new();
+        let expected = "ကျေးဇူးတင်ပါတယ်";
+        let phrase = type_whole(
+            &mut engine,
+            " kyay  zu tin par tal ",
+            expected,
+            true,
+            &mut timings,
+        );
+        assert_eq!(phrase.rank, Some(0));
+        assert_eq!(phrase.first, expected);
+        let split = type_whole(&mut engine, "t al", "တယ်", true, &mut timings);
+        assert_ne!(split.rank, Some(0));
+        let joined = type_whole(&mut engine, "t al", "တယ်", false, &mut timings);
+        assert_eq!(joined.rank, Some(0));
+        drop(engine);
+        let _ = std::fs::remove_file(&config.user_path);
     }
 }

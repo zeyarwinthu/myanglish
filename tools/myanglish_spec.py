@@ -3,6 +3,8 @@ from pathlib import Path
 
 CANONICAL_KEYS_FILE = "canonical-keys.md"
 KEY_OVERRIDES_FILE = "key-overrides.tsv"
+ENGLISH_KEYS_FILE = "english-keys.tsv"
+KEEP_LATIN_FILE = "keep-latin.txt"
 TOKEN_FIXES_FILE = "token-fixes.tsv"
 JUNK_TOKENS_FILE = "junk-tokens.txt"
 PLACEHOLDER = "\u25cc"
@@ -126,6 +128,24 @@ def parse_overrides(lines):
 
 def load_overrides(spec_dir):
     return _load(Path(spec_dir) / KEY_OVERRIDES_FILE, parse_overrides, {})
+
+
+def load_english_keys(spec_dir):
+    return _load(Path(spec_dir) / ENGLISH_KEYS_FILE, parse_overrides, {})
+
+
+def parse_keep_latin(lines):
+    keys = []
+    for line_no, line in _data_lines(lines):
+        key = line.strip()
+        if not _is_key(key):
+            raise SpecError(f"line {line_no}: key {key!r} must be lowercase a-z")
+        keys.append((line_no, key))
+    return keys
+
+
+def load_keep_latin(spec_dir):
+    return _load(Path(spec_dir) / KEEP_LATIN_FILE, parse_keep_latin, [])
 
 
 def _data_lines(lines):

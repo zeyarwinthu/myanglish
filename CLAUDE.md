@@ -9,6 +9,12 @@ like a pinyin IME. The full plan is `docs/BUILD_PLAN.md`; read it before larger 
 - `spec/`: canonical key table (`canonical-keys.md`), variant rules (`variant-rules.toml`),
   review list (`review-list.md`), and review decisions in `key-overrides.tsv`
   (word → its complete key set; extra keys are pronunciation aliases such as kyanaw).
+  `english-keys.tsv`: English keys for loanwords (word → English keys, added to its own
+  keys); typed as the whole input they put the word first and also offer the Latin as typed,
+  second, or first for the keys in `keep-latin.txt` (one per line; a line that is not an
+  English key fails `build-dict` but is skipped by `Engine::new`). Joined keys such as
+  newyork stay in `key-overrides.tsv` with no Latin. `spoken-keys.tsv`: how formal words
+  are said (သည် typed tal), at a cost and never first alone.
   This is the single source of truth: the engine and the Python tools read the same files.
 - `tools/`: Python dictionary builder (standard library only for now). Never ships.
   `tools/README.md` pins the myWord commit and file hash.

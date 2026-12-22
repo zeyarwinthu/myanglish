@@ -5,6 +5,10 @@ use crate::error::{EngineError, read_file};
 use crate::myanmar::{is_consonant, is_medial, sort_medials};
 
 pub const CANONICAL_KEYS_FILE: &str = "canonical-keys.md";
+pub const KEY_OVERRIDES_FILE: &str = "key-overrides.tsv";
+pub const SPOKEN_KEYS_FILE: &str = "spoken-keys.tsv";
+pub const ENGLISH_KEYS_FILE: &str = "english-keys.tsv";
+pub const KEEP_LATIN_FILE: &str = "keep-latin.txt";
 
 const CONSONANTS: &str = "Consonants";
 const MEDIALS: &str = "Medials";
@@ -34,6 +38,187 @@ struct SyllablePrefix {
 struct Row {
     line: usize,
     cells: Vec<String>,
+}
+
+/// The alias keys of `key-overrides.tsv`: every key after a word's first (spelling) key.
+#[derive(Debug, Default)]
+pub struct Aliases {
+    words: HashMap<String, Vec<String>>,
+}
+
+impl Aliases {
+    pub fn load(spec_dir: &Path) -> Result<Aliases, EngineError> {
+        load_keys(spec_dir, KEY_OVERRIDES_FILE, Aliases::parse)
+    }
+
+    pub fn parse(text: &str) -> Result<Aliases, (usize, String)> {
+        parse_keys(text, 1).map(|words| Aliases { words })
+    }
+
+    /// The words that list `key` as an alias.
+    pub fn words(&self, key: &str) -> &[String] {
+        self.words.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+}
+
+/// The keys of `spoken-keys.tsv`: how formal written words are said, e.g. သည် typed `tal`.
+/// A word typed this way costs `scoring.spoken_key_penalty` and is never listed first when the
+/// whole input is the key.
+#[derive(Debug, Default)]
+pub struct SpokenKeys {
+    words: HashMap<String, Vec<String>>,
+}
+
+impl SpokenKeys {
+    pub fn load(spec_dir: &Path) -> Result<SpokenKeys, EngineError> {
+        load_keys(spec_dir, SPOKEN_KEYS_FILE, SpokenKeys::parse)
+    }
+
+    pub fn parse(text: &str) -> Result<SpokenKeys, (usize, String)> {
+        parse_keys(text, 0).map(|words| SpokenKeys { words })
+    }
+
+    /// The words that `key` is a spoken form of.
+    pub fn words(&self, key: &str) -> &[String] {
+        self.words.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+}
+
+/// The keys of `english-keys.tsv`: loanwords typed in English spelling. Typed as the whole
+/// input, an English key puts its words first (as an alias does) and also offers the Latin.
+#[derive(Debug, Default)]
+pub struct EnglishKeys {
+    words: HashMap<String, Vec<String>>,
+}
+
+impl EnglishKeys {
+    pub fn load(spec_dir: &Path) -> Result<EnglishKeys, EngineError> {
+        load_keys(spec_dir, ENGLISH_KEYS_FILE, EnglishKeys::parse)
+    }
+
+    pub fn parse(text: &str) -> Result<EnglishKeys, (usize, String)> {
+        parse_keys(text, 0).map(|words| EnglishKeys { words })
+    }
+
+    /// The words that list `key` as an English key.
+    pub fn words(&self, key: &str) -> &[String] {
+        self.words.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+}
+
+/// The English keys of `keep-latin.txt`, one per line: typed as the whole input, their Latin
+/// comes before the Myanmar word.
+#[derive(Debug, Default)]
+pub struct KeepLatin {
+    keys: HashSet<String>,
+}
+
+impl KeepLatin {
+    /// Never fails: a missing Latin candidate must never stop the engine from loading, so a file
+    /// that cannot be read gives no keys and a line that is not an English key is skipped.
+    pub fn load(spec_dir: &Path, english: &EnglishKeys) -> KeepLatin {
+        read_file(&spec_dir.join(KEEP_LATIN_FILE))
+            .map(|text| KeepLatin::parse(&text, english))
+            .unwrap_or_default()
+    }
+
+    /// Skips the lines that are not a key in `english`.
+    pub fn parse(text: &str, english: &EnglishKeys) -> KeepLatin {
+        let keys = keep_latin_lines(text)
+            .filter(|(_, key)| !english.words(key).is_empty())
+            .map(|(_, key)| key.to_string())
+            .collect();
+        KeepLatin { keys }
+    }
+
+    /// For building a dictionary folder: every line must be a key in `english`.
+    pub fn check(text: &str, english: &EnglishKeys) -> Result<(), (usize, String)> {
+        match keep_latin_lines(text).find(|(_, key)| english.words(key).is_empty()) {
+            Some((line, key)) => {
+                Err((line, format!("{key:?} is not a key in {ENGLISH_KEYS_FILE}")))
+            }
+            None => Ok(()),
+        }
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.keys.contains(key)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.keys.is_empty()
+    }
+}
+
+fn keep_latin_lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    text.lines()
+        .enumerate()
+        .map(|(index, line)| (index + 1, line.trim()))
+        .filter(|(_, line)| !line.is_empty() && !line.starts_with('#'))
+}
+
+fn load_keys<T: Default>(
+    spec_dir: &Path,
+    name: &str,
+    parse: fn(&str) -> Result<T, (usize, String)>,
+) -> Result<T, EngineError> {
+    let path = spec_dir.join(name);
+    if !path.is_file() {
+        return Ok(T::default());
+    }
+    let text = read_file(&path)?;
+    parse(&text).map_err(|(line, message)| EngineError::Spec {
+        path,
+        line,
+        message,
+    })
+}
+
+/// Reads word<TAB>keys lines into key -> words, leaving out the first `skip` keys of each line.
+fn parse_keys(text: &str, skip: usize) -> Result<HashMap<String, Vec<String>>, (usize, String)> {
+    let mut words: HashMap<String, Vec<String>> = HashMap::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split('\t');
+        let (Some(word), Some(keys), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err((index + 1, "expected word<TAB>keys".to_string()));
+        };
+        let word = word.trim();
+        let keys: Vec<&str> = keys.split_whitespace().collect();
+        if word.is_empty() || keys.is_empty() {
+            return Err((
+                index + 1,
+                "expected a word and at least one key".to_string(),
+            ));
+        }
+        if let Some(bad) = keys
+            .iter()
+            .find(|key| !key.bytes().all(|b| b.is_ascii_lowercase()))
+        {
+            return Err((index + 1, format!("key {bad:?} must be lowercase a-z")));
+        }
+        for key in keys.iter().skip(skip) {
+            let list = words.entry((*key).to_string()).or_default();
+            if !list.iter().any(|w| w == word) {
+                list.push(word.to_string());
+            }
+        }
+    }
+    Ok(words)
 }
 
 impl Spec {
@@ -371,6 +556,20 @@ mod tests {
         for other in ["pe", "parp", "x", "kyaun"] {
             assert!(!spec.is_syllable_prefix(other), "{other}");
         }
+    }
+
+    #[test]
+    fn keep_latin_lines_must_be_english_keys() {
+        let english = EnglishKeys::parse("# c\nတီဗွီ\ttv\nကီလိုမီတာ\tkilometer km\n").unwrap();
+        assert_eq!(english.words("km"), ["ကီလိုမီတာ"]);
+        let text = "# comment\ntv\n\nTV\nradio\n km \n";
+        let keep = KeepLatin::parse(text, &english);
+        assert!(keep.contains("tv") && keep.contains("km"));
+        assert!(!keep.contains("radio") && !keep.contains("TV"));
+        assert_eq!(KeepLatin::check(text, &english).err().map(|e| e.0), Some(4));
+        assert_eq!(KeepLatin::check("tv\nkm\n", &english), Ok(()));
+        assert!(KeepLatin::parse("", &english).is_empty());
+        assert!(KeepLatin::load(Path::new("no-such-spec-folder"), &english).is_empty());
     }
 
     #[test]

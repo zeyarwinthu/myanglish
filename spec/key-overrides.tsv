@@ -19,31 +19,17 @@
 အဲ့	al ek
 ဟေ့ရောင်	hayyaung hyg
 ပြီ	pyi p
-# English aliases for loanwords: spelling key, then the English spelling.
-ဗိုင်းရပ်စ်	baingyats virus
-လီဗာပူးလ်	libarpul liverpool
-ချယ်လ်ဆီး	challsi chelsea
-ပဲလေ့စ်	pallays palace
-ဘင်္ဂလားဒေ့ရှ်	bingalardaysh bangladesh
+# English keys that join several words (or are not an English word): plain aliases,
+# with no Latin candidate. The other English keys are in english-keys.tsv.
 ဘတ်စ်ကား	batskar buskar
-ရီးယဲလ်	yiyall real
-ဂျူဗင်တပ်စ်	gyubintats juventus
-ပို့စ်	pos post
-ဘွန်ဒက်စ်လီဂါ	bundetsligar bundesliga
-ဆဲလ်	sall cell
-အစ္စလာမ်	itsalarm islam
-ဖူလ်ဟမ်	phulhan fulham
-ဟတ်ဒါးစဖီးလ်	hatdarsaphil huddersfield
-ဘယ်လ်ဂျီယံ	ballgyiyan belgium
-ရော်နယ်လ်ဒို	yawnalldo ronaldo
 အိုင်ဗရီကို့စ်	aingbayikos ivorycoast
-မိန့်ဇ်	meinz mainz
-ပီအက်စ်ဂျီ	pietsgyi psg
-ဩစတြေးလျ	awsatraylya australia
-ဘေလ်	bayl bill
-မားစ်	mars
-တူးလော့စ်	tulaws toulouse
-အိုဇေးလ်	ozayl ozil
-အော့စ်ဘတ်	awsbat augsburg
+မန်ယူ	manyu manutd
+ဆီးဂိမ်း	sigein seagames
+မန်စီးတီး	mansiti mancity
+အင်တာမီလန်	intarmilan intermilan
+ချန်ပီယံလိဂ်	chanpiyanleik championsleague
+နယူးယောက်	nayuyauk newyork
+ပရီးမီးယားလိဂ်	payimiyarleik premierleague
+စီးရီးအေ	siyiay seriea
 # The stacking rule gives oakkathta; oakkahta is the spoken form.
 ဥက္ကဋ္ဌ	oakkathta oakkahta
