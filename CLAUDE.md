@@ -23,13 +23,16 @@ like a pinyin IME. The full plan is `docs/BUILD_PLAN.md`; read it before larger 
   fixed tune/holdout split: tune weights only on `tune`, report the gate with
   `engine-cli eval --gate` on `holdout`). `testset-template.csv` is the committed template
   for friends (made-up rows only). The built `dict.tsv`,
-  `pairs.tsv`, `syllables.tsv` and `dict-review.tsv` are git-ignored. `data/raw/` holds
+  `pairs.tsv`, `ends.tsv`, `syllables.tsv` and `dict-review.tsv` are git-ignored. `data/raw/` holds
   downloaded sources (myWord etc.) and is git-ignored.
   Build: `python -I tools/build_dict.py --top 5000` reads `data/raw/myword/unigram-word.txt`
   and writes `data/dict.tsv` plus `data/dict-review.tsv` (words it could not romanize),
-  `data/syllables.tsv` (syllable key counts for the fallback) and `data/pairs.tsv` (word-pair
-  counts from `bigram-word.txt`, which it joins from myWord's `.small.*` parts if needed).
-  The engine reads `pairs.tsv` and `syllables.tsv` from the dictionary's folder if present.
+  `data/syllables.tsv` (syllable key counts for the fallback), `data/pairs.tsv` (word-pair
+  counts from `bigram-word.txt`, which it joins from myWord's `.small.*` parts if needed) and
+  `data/ends.tsv` (how often each word comes right before ။ ၊ ? or !, from the same file).
+  The engine reads `pairs.tsv`, `ends.tsv` (only with `pairs.tsv`) and `syllables.tsv` from the
+  dictionary's folder if present. `ends.tsv` and `scoring.end_weight` favor a last word that
+  often ends a sentence (shi lar → ရှိလား), only after an earlier word in the input.
   Input text is normalized to NFC (◌့ before ◌်) before romanizing; any other order or
   Zawgyi problem is reported and the word is left out.
   `dict.tsv` has one line per key; a word with aliases has several lines, and the engine
@@ -38,6 +41,8 @@ like a pinyin IME. The full plan is `docs/BUILD_PLAN.md`; read it before larger 
   `data/dict-<version>/` (git-ignored) with `keys.fst`, `words.bin` and `pairs.bin`, which
   bundle the spec, variant rules and syllable counts. A `dict_path` that is a folder is
   binary mode (memory-mapped, `spec_dir` not used); a `.tsv` path is TSV mode (tests).
+  An older DLL cannot load a folder whose rules have a new `[scoring]` field: register the
+  new DLL first, then switch `dict_path`.
 - `THIRD_PARTY_NOTICES.md`: myWord's MIT notice (the dictionary is derived from it) and the
   licenses of the direct Rust dependencies; update it when a dependency is added.
 - `experiments/`: myG2P and other non-shippable experiments, git-ignored.

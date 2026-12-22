@@ -52,6 +52,7 @@ piece_penalty = 0.0
 fallback_share = 0.5
 own_key_margin = 6.0
 spoken_key_penalty = 2.0
+end_weight = 0.3
 
 # Onsets
 

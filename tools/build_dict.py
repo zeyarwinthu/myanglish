@@ -21,12 +21,14 @@ DEFAULT_OUT = ROOT / "data" / "dict.tsv"
 DEFAULT_REVIEW = ROOT / "data" / "dict-review.tsv"
 DEFAULT_PAIRS_INPUT = ROOT / "data" / "raw" / "myword" / "bigram-word.txt"
 DEFAULT_PAIRS_OUT = ROOT / "data" / "pairs.tsv"
+DEFAULT_ENDS_OUT = ROOT / "data" / "ends.tsv"
 DEFAULT_SYLLABLES_OUT = ROOT / "data" / "syllables.tsv"
 PINNED_SHA256 = "924e7ce189c161d8ab67e25085e6c7c38b0cccff50eadbfb756f3bcf118a2e8b"
 PINNED_PAIRS_SHA256 = "2d0a3f3500f1d7950522682e8b3d376ee91880328af3318b857f986ec4e225ca"
 PAIR_LINE = re.compile(r"^\('(.*)', '(.*)'\)\t(\d+)$")
 REPEATS = re.compile(r"([a-z])\1{2,}")
 MIN_SYLLABLE_REPEATS = 3
+END_MARKS = "\u104a\u104b?!"
 
 
 def sha256_of(path):
@@ -182,9 +184,12 @@ def split_pair(line):
     return None
 
 
-def parse_pairs(lines, words, fixes=None, junk=None):
+def parse_pairs(lines, words, fixes=None, junk=None, ends=None):
+    """Count the pairs of dictionary words. How often a word comes right before an end mark
+    (END_MARKS) is added to `ends` if given."""
     fixes = fixes or {}
     junk = junk or set()
+    ends = Counter() if ends is None else ends
     counts = Counter()
     stats = Counter()
     tidied = {}
@@ -207,6 +212,8 @@ def parse_pairs(lines, words, fixes=None, junk=None):
         if first in words and second in words:
             counts[(first, second)] += parsed[2]
         else:
+            if first in words and parsed[1] and not parsed[1].strip(END_MARKS):
+                ends[first] += parsed[2]
             stats["pairs with a word not in the dictionary"] += 1
     return counts, stats
 
@@ -326,6 +333,7 @@ def main(argv=None):
     parser.add_argument("--pairs-input", default=str(DEFAULT_PAIRS_INPUT),
                         help="myWord bigram-word.txt (joined from its .small.* parts if missing)")
     parser.add_argument("--pairs-out", default=str(DEFAULT_PAIRS_OUT), help="output word pairs")
+    parser.add_argument("--ends-out", default=str(DEFAULT_ENDS_OUT), help="output sentence-end counts")
     parser.add_argument("--pair-min-count", type=int, default=2, help="drop word pairs seen fewer times")
     parser.add_argument("--syllables-out", default=str(DEFAULT_SYLLABLES_OUT),
                         help="output syllable counts for the fallback")
@@ -422,8 +430,9 @@ def build_pairs(args, words):
               "see tools/README.md", file=sys.stderr)
     fixes = load_token_fixes(args.spec)
     junk = load_junk_tokens(args.spec)
+    ends = Counter()
     with open(pairs_path, encoding="utf-8-sig", errors="replace") as f:
-        counts, stats = parse_pairs(f, words, fixes, junk)
+        counts, stats = parse_pairs(f, words, fixes, junk, ends)
     rows = pair_rows(counts, args.pair_min_count)
     write_tsv(
         Path(args.pairs_out),
@@ -431,10 +440,17 @@ def build_pairs(args, words):
         "# word1<TAB>word2<TAB>count. Both words are in dict.tsv.\n",
         rows,
     )
+    write_tsv(
+        Path(args.ends_out),
+        "# Built by tools/build_dict.py from myWord bigram-word.txt (MIT License).\n"
+        "# word<TAB>how often it comes right before \u104b \u104a ? or !\n",
+        sorted(ends.items(), key=lambda item: (-item[1], item[0])),
+    )
     print(f"read {len(counts)} word pairs between dictionary words from {pairs_path}")
     for name in ("bad lines", "pairs with a word not in the dictionary"):
         print(f"  {stats[name]:8d}  {name}")
     print(f"wrote {len(rows)} word pairs seen at least {args.pair_min_count} times -> {args.pairs_out}")
+    print(f"wrote {len(ends)} words that end a sentence or clause -> {args.ends_out}")
 
 
 if __name__ == "__main__":

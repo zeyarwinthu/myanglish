@@ -6,10 +6,14 @@ use crate::dict::Dictionary;
 use crate::error::{EngineError, read_file};
 
 pub const PAIRS_FILE: &str = "pairs.tsv";
+pub const ENDS_FILE: &str = "ends.tsv";
+const END_PRIOR: f64 = 20.0;
 
 #[derive(Debug)]
 pub struct Pairs {
     store: Store,
+    ends: HashMap<u32, u64>,
+    ends_total: u64,
 }
 
 #[derive(Debug)]
@@ -22,6 +26,8 @@ impl Default for Pairs {
     fn default() -> Pairs {
         Pairs {
             store: Store::Tsv(HashMap::new()),
+            ends: HashMap::new(),
+            ends_total: 0,
         }
     }
 }
@@ -29,11 +35,47 @@ impl Default for Pairs {
 impl Pairs {
     pub fn load(path: &Path, dict: &Dictionary) -> Result<Pairs, EngineError> {
         let text = read_file(path)?;
-        Pairs::parse(&text, dict).map_err(|(line, message)| EngineError::Dictionary {
+        let error = |path: &Path, (line, message): (usize, String)| EngineError::Dictionary {
             path: path.to_path_buf(),
             line,
             message,
-        })
+        };
+        let pairs = Pairs::parse(&text, dict).map_err(|e| error(path, e))?;
+        let ends_path = path.with_file_name(ENDS_FILE);
+        if !ends_path.is_file() {
+            return Ok(pairs);
+        }
+        let text = read_file(&ends_path)?;
+        pairs
+            .with_ends(&text, dict)
+            .map_err(|e| error(&ends_path, e))
+    }
+
+    /// Adds how often each word ends a sentence or clause: word<TAB>count lines.
+    pub(crate) fn with_ends(
+        mut self,
+        text: &str,
+        dict: &Dictionary,
+    ) -> Result<Pairs, (usize, String)> {
+        for (index, line) in text.lines().enumerate() {
+            let line_no = index + 1;
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((word, count)) = line.split_once('\t') else {
+                return Err((line_no, "expected word<TAB>count".to_string()));
+            };
+            let count: u64 = count
+                .trim()
+                .parse()
+                .map_err(|_| (line_no, format!("count {count:?} is not a whole number")))?;
+            if let Some(id) = dict.id(word) {
+                let slot = self.ends.entry(id).or_insert(0);
+                *slot = slot.saturating_add(count);
+                self.ends_total = self.ends_total.saturating_add(count);
+            }
+        }
+        Ok(self)
     }
 
     pub fn parse(text: &str, dict: &Dictionary) -> Result<Pairs, (usize, String)> {
@@ -68,13 +110,41 @@ impl Pairs {
             .collect();
         Ok(Pairs {
             store: Store::Tsv(log_probs),
+            ends: HashMap::new(),
+            ends_total: 0,
         })
     }
 
     pub(crate) fn from_mapped(mapped: MappedPairs) -> Pairs {
+        let ends_total = mapped.ends_total();
         Pairs {
             store: Store::Mapped(mapped),
+            ends: HashMap::new(),
+            ends_total,
         }
+    }
+
+    pub(crate) fn ends(&self, word: u32) -> u64 {
+        match &self.store {
+            Store::Tsv(_) => self.ends.get(&word).copied().unwrap_or(0),
+            Store::Mapped(mapped) => mapped.ends(word),
+        }
+    }
+
+    pub(crate) fn has_ends(&self) -> bool {
+        self.ends_total > 0
+    }
+
+    /// How much more often than the average word this one ends a sentence or clause, as a
+    /// natural log: 0 for an average word, or without that data.
+    pub(crate) fn end_log_ratio(&self, word: u32, dict: &Dictionary) -> f64 {
+        if !self.has_ends() || dict.total() == 0 {
+            return 0.0;
+        }
+        let average = self.ends_total as f64 / dict.total() as f64;
+        let share = (self.ends(word) as f64 + END_PRIOR * average)
+            / (dict.word_freq(word) as f64 + END_PRIOR);
+        (share / average).ln()
     }
 
     pub fn log_prob(&self, first: u32, second: u32) -> Option<f64> {
@@ -129,6 +199,25 @@ mod tests {
         assert_eq!(pairs.log_prob(mar, hmar), Some(0.0));
         assert_eq!(pairs.log_prob(hmar, bal), None);
         assert_eq!(pairs.len(), 2);
+    }
+
+    #[test]
+    fn ends_compare_a_word_with_the_average() {
+        let dict = dict();
+        let id = |word| dict.id(word).unwrap();
+        let none = Pairs::parse("", &dict).unwrap();
+        assert!(!none.has_ends());
+        assert_eq!(none.end_log_ratio(id("မှာ"), &dict), 0.0);
+        let pairs = none
+            .with_ends("# comment\nမှာ\t20\nကို\t9\nဘယ်\t1\n", &dict)
+            .unwrap();
+        assert_eq!(pairs.ends(id("မှာ")), 20);
+        assert_eq!(pairs.ends(id("မာ")), 0);
+        assert!(pairs.end_log_ratio(id("မှာ"), &dict) > 0.0);
+        assert!(pairs.end_log_ratio(id("ဘယ်"), &dict) < 0.0);
+        let bad = |text| Pairs::parse("", &dict).unwrap().with_ends(text, &dict);
+        assert_eq!(bad("မှာ\n").unwrap_err().0, 1);
+        assert_eq!(bad("မှာ\t1\nမှာ\tx\n").unwrap_err().0, 2);
     }
 
     #[test]

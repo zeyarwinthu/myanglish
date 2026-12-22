@@ -27,6 +27,8 @@ pub struct Scoring {
     pub(crate) own_key_margin: f64,
     #[serde(default)]
     pub(crate) spoken_key_penalty: f64,
+    #[serde(default)]
+    pub(crate) end_weight: f64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -228,6 +230,7 @@ fn check_scoring(scoring: &Scoring) -> Result<(), String> {
         ("fallback_share", scoring.fallback_share),
         ("own_key_margin", scoring.own_key_margin),
         ("spoken_key_penalty", scoring.spoken_key_penalty),
+        ("end_weight", scoring.end_weight),
     ];
     for (name, value) in values {
         if !value.is_finite() || value < 0.0 {
@@ -438,14 +441,16 @@ note = \"particle\"
         assert_eq!(v.scoring.piece_penalty, 0.0);
         assert_eq!(v.scoring.fallback_share, 0.0);
         assert_eq!(v.scoring.own_key_margin, 0.0);
+        assert_eq!(v.scoring.end_weight, 0.0);
         let spec = Spec::parse(SPEC).unwrap();
         let newer = RULES.replace(
             "prefix_penalty = 2.0",
-            "prefix_penalty = 2.0\npiece_penalty = 0.5\nfallback_share = 0.5\nown_key_margin = 4.0",
+            "prefix_penalty = 2.0\npiece_penalty = 0.5\nfallback_share = 0.5\nown_key_margin = 4.0\nend_weight = 0.3",
         );
         let v = Variants::parse(&newer, &spec).unwrap();
         assert_eq!(v.scoring.piece_penalty, 0.5);
         assert_eq!(v.scoring.fallback_share, 0.5);
         assert_eq!(v.scoring.own_key_margin, 4.0);
+        assert_eq!(v.scoring.end_weight, 0.3);
     }
 }

@@ -239,7 +239,9 @@ impl Converter {
             }
         }
         let forward = self.forward(&edges, context, user, |_| true);
-        let path = best_path(&edges, &forward, n);
+        let path = best_path(&edges, &forward, n, |start, edge| {
+            self.end_bonus(start, edge)
+        });
         let margin = self.variants.scoring.own_key_margin;
         let own = self.dict.lookup(&typed);
         if margin > 0.0
@@ -307,7 +309,7 @@ impl Converter {
             push_unique(&mut out, word_candidate(edge, previous));
         }
         let forward = self.forward(&edges, None, user, |e| e.kind != Kind::Word);
-        if let Some(path) = best_path(&edges, &forward, n) {
+        if let Some(path) = best_path(&edges, &forward, n, |_, _| 0.0) {
             let first = path.first().map(|e| (e.end, e.kind));
             push_unique(&mut out, candidate_from_path(&path, n, None));
             if let Some((end, Kind::Fallback)) = first {
@@ -364,6 +366,18 @@ impl Converter {
                 score + self.variants.scoring.user_weight * user.pair_boost(previous, &edge.text)
             }
             None => score,
+        }
+    }
+
+    /// Favors a last word that often ends a sentence (လား over လာ). Only after an earlier word:
+    /// a word typed alone keeps its order.
+    fn end_bonus(&self, start: usize, edge: &Edge) -> f64 {
+        let weight = self.variants.scoring.end_weight;
+        match edge.word {
+            Some(word) if start > 0 && weight > 0.0 => {
+                weight * self.pairs.end_log_ratio(word.id, &self.dict)
+            }
+            _ => 0.0,
         }
     }
 
@@ -1067,11 +1081,16 @@ fn best_path<'a>(
     edges: &'a [Vec<Edge>],
     forward: &[Vec<(f64, Link)>],
     n: usize,
+    end: impl Fn(usize, &Edge) -> f64,
 ) -> Option<Vec<&'a Edge>> {
     let mut last: Option<(f64, (usize, usize))> = None;
     for (start, (list, scores)) in edges.iter().zip(forward).enumerate() {
         for (index, (edge, &(score, _))) in list.iter().zip(scores).enumerate() {
-            if edge.end == n && score.is_finite() && last.is_none_or(|(best, _)| score > best) {
+            if edge.end != n || !score.is_finite() {
+                continue;
+            }
+            let score = score + end(start, edge);
+            if last.is_none_or(|(best, _)| score > best) {
                 last = Some((score, (start, index)));
             }
         }
@@ -1424,6 +1443,19 @@ nay\tနေ့\t1500
         assert_eq!(text, "ooooxx");
         assert_eq!(starts, [0, 1, 4, 6, 8, 9, 10]);
         assert_eq!(breaks, [false, false, true, false, true, false, false]);
+    }
+
+    #[test]
+    fn a_word_that_often_ends_a_sentence_wins_at_the_end_of_a_phrase() {
+        let dict = "shi\tရှိ\t900\nlar\tလာ\t610\nlar\tလား\t580\ntal\tတယ်\t800\n";
+        let first = |c: &Converter, input: &str| texts(c, input).into_iter().next().unwrap();
+        let mut c = converter_with(dict, "ရှိ\tလာ\t13\nရှိ\tလား\t10\n");
+        assert_eq!(first(&c, "shi lar"), "ရှိလာ");
+        let pairs = std::mem::take(&mut c.pairs);
+        c.pairs = pairs.with_ends("လား\t130\nလာ\t2\n", &c.dict).unwrap();
+        assert_eq!(first(&c, "shi lar"), "ရှိလား");
+        assert_eq!(first(&c, "lar"), "လာ");
+        assert_eq!(first(&c, "shi lar tal"), "ရှိလာတယ်");
     }
 
     #[test]

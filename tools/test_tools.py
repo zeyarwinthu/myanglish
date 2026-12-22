@@ -234,6 +234,22 @@ class BuildTests(unittest.TestCase):
         self.assertIsNone(split_pair("('a',)\t1"))
         self.assertIsNone(split_pair("__import__('os')\t1"))
 
+    def test_counts_how_often_a_word_ends_a_sentence(self):
+        lines = [
+            "('လား', '။')\t7\n",
+            "('လား', '?')\t2\n",
+            "('လား', '။။')\t1\n",
+            "('လား', 'xyz')\t5\n",
+            "('xyz', '။')\t4\n",
+            "('လာ', '၊')\t3\n",
+            "('လာ', 'လား')\t6\n",
+        ]
+        ends = Counter()
+        counts, stats = parse_pairs(lines, {"လား", "လာ"}, ends=ends)
+        self.assertEqual(ends, Counter({"လား": 10, "လာ": 3}))
+        self.assertEqual(counts, Counter({("လာ", "လား"): 6}))
+        self.assertEqual(stats["pairs with a word not in the dictionary"], 6)
+
     def test_counts_syllable_keys_per_word(self):
         spec = load_spec(ROOT / "spec")
         words = ["မင်္ဂလာပါ", "မင်း", "ပါ", "abc"]

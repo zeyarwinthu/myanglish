@@ -49,6 +49,7 @@ const KEEP_LATIN_TEXT: u32 = 15;
 const PAIR_INDEX: u32 = 1;
 const PAIR_SECONDS: u32 = 2;
 const PAIR_VALUES: u32 = 3;
+const PAIR_ENDS: u32 = 4;
 
 const SECTION_ENTRY_LEN: usize = 20;
 const MAX_SECTIONS: usize = 64;
@@ -249,6 +250,7 @@ pub(crate) struct MappedPairs {
     index: Range<usize>,
     seconds: Range<usize>,
     values: Range<usize>,
+    ends: Option<Range<usize>>,
     words: usize,
     pairs: usize,
 }
@@ -264,6 +266,21 @@ impl fmt::Debug for MappedPairs {
 impl MappedPairs {
     pub(crate) fn len(&self) -> usize {
         self.pairs
+    }
+
+    pub(crate) fn ends(&self, word: u32) -> u64 {
+        let read = || {
+            let index = usize::try_from(word).ok().filter(|&w| w < self.words)?;
+            read_u32(self.data.as_ref(), at(self.ends.as_ref()?.start, index, 4)?)
+        };
+        read().map_or(0, u64::from)
+    }
+
+    pub(crate) fn ends_total(&self) -> u64 {
+        (0..self.words)
+            .filter_map(|word| u32::try_from(word).ok())
+            .map(|word| self.ends(word))
+            .sum()
     }
 
     pub(crate) fn log_prob(&self, first: u32, second: u32) -> Option<f64> {
@@ -464,11 +481,17 @@ fn load(
         PAIR_ID_LEN,
         &pairs_path,
     )?;
+    let ends = if pair_sections.0.iter().any(|(tag, _)| *tag == PAIR_ENDS) {
+        Some(pair_sections.sized(PAIR_ENDS, "sentence ends", count, 4, &pairs_path)?)
+    } else {
+        None
+    };
     let mapped_pairs = MappedPairs {
         data: pairs_payload,
         index,
         seconds,
         values,
+        ends,
         words: count,
         pairs: pair_count,
     };
@@ -844,11 +867,19 @@ pub fn build(dict_path: &Path, spec_dir: &Path) -> Result<Built, EngineError> {
         (ENGLISH_TEXT, english_text.into_bytes()),
         (KEEP_LATIN_TEXT, keep_text.into_bytes()),
     ];
-    let pairs_sections = vec![
+    let mut pairs_sections = vec![
         (PAIR_INDEX, index),
         (PAIR_SECONDS, seconds),
         (PAIR_VALUES, values),
     ];
+    if pairs.has_ends() {
+        let mut ends: Vec<u8> = Vec::new();
+        for word in 0..word_count {
+            let count = u32::try_from(pairs.ends(word)).map_err(|_| too_big("sentence ends"))?;
+            ends.extend_from_slice(&count.to_le_bytes());
+        }
+        pairs_sections.push((PAIR_ENDS, ends));
+    }
     let mut hash = Fnv::new();
     hash.add(&keys_bytes);
     for (_, bytes) in words_sections.iter().chain(&pairs_sections) {
@@ -992,6 +1023,7 @@ fn read_u24(bytes: &[u8], pos: usize) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pairs::ENDS_FILE;
 
     fn sample() -> (PathBuf, PathBuf) {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -1096,6 +1128,35 @@ mod tests {
             .collect();
         change(&mut sections);
         *words = with_header(WORDS_MAGIC, build_id, &join_sections(&sections));
+    }
+
+    #[test]
+    fn sentence_ends_are_kept_in_a_folder() {
+        assert!(!open_files(built_files()).unwrap().pairs.has_ends());
+        let (sample_dict, spec) = sample();
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/test-binary-ends");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dict_path = dir.join("dict.tsv");
+        fs::copy(&sample_dict, &dict_path).unwrap();
+        fs::copy(sample_dict.with_file_name(PAIRS_FILE), dir.join(PAIRS_FILE)).unwrap();
+        fs::write(dir.join(ENDS_FILE), "တယ်\t40\nနေ့\t2\n").unwrap();
+        let tsv = Dictionary::load(&dict_path).unwrap();
+        let tsv_pairs = Pairs::load(&dir.join(PAIRS_FILE), &tsv).unwrap();
+        let built = build(&dict_path, &spec).unwrap();
+        let loaded = open_files(built.files.into_iter().map(|(_, b)| b).collect()).unwrap();
+        for word in ["တယ်", "နေ့", "နေ"] {
+            let id = tsv.id(word).unwrap();
+            assert_eq!(loaded.pairs.ends(id), tsv_pairs.ends(id), "{word}");
+            assert_eq!(
+                loaded.pairs.end_log_ratio(id, &loaded.dict),
+                tsv_pairs.end_log_ratio(id, &tsv),
+                "{word}"
+            );
+        }
+        assert_eq!(loaded.pairs.ends(tsv.id("တယ်").unwrap()), 40);
+        assert_eq!(loaded.pairs.ends(9999), 0);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
