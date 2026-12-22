@@ -90,6 +90,8 @@ It also writes, both git-ignored and read by the engine from the dictionary's fo
   in `dict.tsv`, cleaned like the words, seen at least `--pair-min-count` times (default 2).
   If `bigram-word.txt` and its parts are missing, `pairs.tsv` is not rebuilt (a warning says
   so).
+- `data/ends.tsv` (`word<TAB>count`): how often each word comes right before ။ ၊ ? or !, from
+  the same file as `pairs.tsv`. The engine reads it only together with `pairs.tsv`.
 
 For the full dictionary, build about 100,000 words and turn the TSV files into a binary
 folder `data/dict-<version>/` (git-ignored; see CLAUDE.md for the rule never to change one
@@ -152,8 +154,8 @@ python -X utf8 -m unittest discover -s tools
 - `myanglish_spec.py`: reads the tables in `spec/canonical-keys.md`.
 - `romanize.py`: Myanmar word to canonical key. `python -I tools/romanize.py WORD...`
   prints keys; `--check-spec` lists syllable rows that differ from the parts tables.
-- `build_dict.py`: builds `data/dict.tsv`, `data/syllables.tsv` and `data/pairs.tsv` from
-  the pinned myWord files.
+- `build_dict.py`: builds `data/dict.tsv`, `data/syllables.tsv`, `data/pairs.tsv` and
+  `data/ends.tsv` from the pinned myWord files.
 - `review_report.py`: writes the impact-sorted part of `spec/review-list.md`.
 - `import_testset.py`: the collected CSV to `data/testset.tsv` with a fixed tune/holdout split.
 - `tune.py`: proposes `[scoring]` weights and rule penalties from the tune split.

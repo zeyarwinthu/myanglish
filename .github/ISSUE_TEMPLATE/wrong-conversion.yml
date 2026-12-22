@@ -1,0 +1,53 @@
+name: Wrong word
+description: Myanglish gave the wrong Myanmar word, or the right one was not in the list.
+title: "Wrong word: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please do not paste private messages, names or phone numbers. The few words that went wrong are enough.
+  - type: input
+    id: typed
+    attributes:
+      label: What did you type?
+      placeholder: nay kaung lar
+    validations:
+      required: true
+  - type: input
+    id: got
+    attributes:
+      label: What did Myanglish give you?
+    validations:
+      required: true
+  - type: input
+    id: wanted
+    attributes:
+      label: What did you want?
+      placeholder: နေကောင်းလား
+    validations:
+      required: true
+  - type: dropdown
+    id: in-list
+    attributes:
+      label: Was the right word somewhere in the list?
+      options:
+        - "Yes"
+        - "No"
+        - I did not look
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app were you typing in?
+      placeholder: Chrome, Messenger, Notepad
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Myanglish?
+      description: You can see it in Settings > Apps > Installed apps.
+      placeholder: 0.1.0-alpha
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?

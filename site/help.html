@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions and problems: Myanglish</title>
+  <meta name="description" content="Answers to common questions about the Myanglish keyboard, and how to report a wrong word.">
+  <link rel="canonical" href="https://myanglish.zeyoapp.com/help">
+  <link rel="alternate" hreflang="en" href="https://myanglish.zeyoapp.com/help">
+  <link rel="alternate" hreflang="my" href="https://myanglish.zeyoapp.com/my/help">
+  <meta property="og:title" content="Questions and problems: Myanglish">
+  <meta property="og:description" content="Answers to common questions about the Myanglish keyboard, and how to report a wrong word.">
+  <meta property="og:url" content="https://myanglish.zeyoapp.com/help">
+  <meta property="og:type" content="website">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffcf3f" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#11402f" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="brand" href="index.html"><img src="icon.svg" alt="" width="28" height="28">Myanglish</a>
+  <nav aria-label="Main">
+    <ul>
+      <li><a href="install.html">Install</a></li>
+      <li><a href="typing.html">How to type</a></li>
+      <li><a href="help.html" aria-current="page">Questions</a></li>
+    </ul>
+  </nav>
+  <a class="lang" href="my/help.html" lang="my" hreflang="my">မြန်မာ</a>
+</header>
+<main id="main" class="doc">
+  <div class="top">
+    <h1>Questions and problems</h1>
+  </div>
+
+  <div class="qa">
+    <h2>Something is not working</h2>
+    <section>
+      <h3>It types plain letters</h3>
+      <p>Tap <kbd>Shift</kbd> once: you may be in English mode. If that does not help, open <b>Turn Myanglish on</b> in the Start menu and restart the app.</p>
+    </section>
+    <section>
+      <h3>Myanglish is not in <span class="combo"><kbd>Win</kbd> + <kbd>Space</kbd></span></h3>
+      <p>Add it in Windows Settings: see <a href="install.html">step 2 of the install guide</a>.</p>
+    </section>
+    <section>
+      <h3>I see boxes instead of letters</h3>
+      <p>The font of that app has no Myanmar letters. The text itself is fine: copy it to Notepad to check.</p>
+    </section>
+    <section>
+      <h3>An app misbehaves</h3>
+      <p>Open <b>Turn Myanglish off</b> in the Start menu and restart the app. Then please report it.</p>
+    </section>
+    <section>
+      <h3>It learned a wrong word</h3>
+      <p>Pick the right word a few times and it moves up. To make Myanglish forget everything, delete the file <code>%APPDATA%\Myanglish\user.tsv</code> and restart Windows.</p>
+    </section>
+  </div>
+
+  <section id="report" class="callout">
+    <h2>Report a wrong word</h2>
+    <p>Tell us what you typed, what you got and what you wanted. Use the form on GitHub (you need a free account), or email <!--email_off--><a href="mailto:hello@zeyoapp.com?subject=Myanglish">hello@zeyoapp.com</a><!--/email_off-->.</p>
+    <p>Reports on GitHub are public, so do not put private messages, names or phone numbers in them.</p>
+    <p><a class="button" href="https://github.com/zeyarwinthu/myanglish/issues/new/choose">Open the report form</a></p>
+  </section>
+
+  <div class="qa">
+    <h2>About the keyboard</h2>
+    <section>
+      <h3>Why does Windows warn me about the installer?</h3>
+      <p>Windows warns about programs that are not signed by a known publisher. This test version is not signed yet; signing is planned. Download it only from the link on this site.</p>
+    </section>
+    <section>
+      <h3>Which apps does it work in?</h3>
+      <p>It has been tested in Notepad and Chrome on Windows 11. Other apps have not been checked one by one, and Microsoft Word has not been tested yet.</p>
+    </section>
+    <section>
+      <h3>Can I use it on a Mac or a phone?</h3>
+      <p>Not yet. A Mac version is planned after the Windows version, and Android later.</p>
+    </section>
+    <section>
+      <h3>Does it write Zawgyi?</h3>
+      <p>No. It writes standard Myanmar Unicode only.</p>
+    </section>
+    <section>
+      <h3>Does it need the internet?</h3>
+      <p>No. You only need it to download the installer, and Windows may need it to add Burmese. See <a href="privacy.html">privacy</a>.</p>
+    </section>
+    <section>
+      <h3>What does it cost?</h3>
+      <p>Nothing. It is free and <a href="about.html">open source</a>.</p>
+    </section>
+  </div>
+</main>
+<footer>
+  <p>Myanglish is free and open source (MIT).</p>
+  <nav aria-label="More">
+    <ul>
+      <li><a href="privacy.html">Privacy</a></li>
+      <li><a href="about.html">About</a></li>
+      <li><a href="https://github.com/zeyarwinthu/myanglish/issues/new/choose">Report a problem</a></li>
+      <li><!--email_off--><a href="mailto:hello@zeyoapp.com?subject=Myanglish">Email us</a><!--/email_off--></li>
+      <li><a href="https://github.com/zeyarwinthu/myanglish">GitHub</a></li>
+    </ul>
+  </nav>
+</footer>
+</body>
+</html>

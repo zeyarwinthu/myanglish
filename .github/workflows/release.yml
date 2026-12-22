@@ -1,0 +1,159 @@
+name: Release
+
+# A tag such as v0.1.0-alpha builds the installer and makes a draft release from it. Started by
+# hand (Actions > Release > Run workflow) it only builds: the files are at the bottom of the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # THIRD_PARTY_LICENSES.txt names this version: change both.
+  RUST_VERSION: "1.100.1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Tests (${{ matrix.target }})
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        target: [x86_64-pc-windows-msvc, i686-pc-windows-msvc]
+    steps:
+      # The same bytes as in the repository: the dictionary version depends on the files in spec/.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --target ${{ matrix.target }} && rustup default "$RUST_VERSION"
+      - run: cargo test --workspace --locked --target ${{ matrix.target }}
+
+  build:
+    name: Installer
+    runs-on: windows-latest
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Check the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml has version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --target x86_64-pc-windows-msvc,i686-pc-windows-msvc && rustup default "$RUST_VERSION"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -X utf8 -m unittest discover -s tools
+      - name: Check the license file
+        run: |
+          grep -qxF "Rust standard library $RUST_VERSION" THIRD_PARTY_LICENSES.txt
+          for target in x86_64-pc-windows-msvc i686-pc-windows-msvc; do
+            cargo tree --locked -p windows-tsf -e normal,no-proc-macro --target "$target" --prefix none -f "{p}"
+          done > crates.txt
+          awk '$1 != "engine" && $1 != "windows-tsf" { print $1, substr($2, 2) }' crates.txt | sort -u > names.txt
+          test -s names.txt
+          while read -r crate; do
+            grep -qxF "$crate" THIRD_PARTY_LICENSES.txt || { echo "::error::$crate is not in THIRD_PARTY_LICENSES.txt"; exit 1; }
+          done < names.txt
+      - name: Build the DLLs
+        run: |
+          cargo build --release --locked -p windows-tsf --target x86_64-pc-windows-msvc --target i686-pc-windows-msvc
+          for target in x86_64-pc-windows-msvc i686-pc-windows-msvc; do
+            if grep -a -i -q vcruntime "target/$target/release/myanglish_tsf.dll"; then
+              echo "::error::The $target DLL needs the Visual C++ runtime"
+              exit 1
+            fi
+          done
+      - name: Download the myWord word lists
+        run: |
+          mkdir -p data/raw/myword
+          cd data/raw/myword
+          base=https://raw.githubusercontent.com/ye-kyaw-thu/myWord/cae7aa9d38c6283356dc2afc599c62416e8107d1/dict_ver1
+          for file in unigram-word.txt bigram-word.txt.small.aa bigram-word.txt.small.ab bigram-word.txt.small.ac; do
+            curl -fsSL --retry 3 -o "$file" "$base/$file"
+          done
+          sha256sum -c - <<'EOF'
+          924e7ce189c161d8ab67e25085e6c7c38b0cccff50eadbfb756f3bcf118a2e8b  unigram-word.txt
+          bc9a5110aff6250252e252ba3206ff0084c4d281e438abdbb5e223377a0103c2  bigram-word.txt.small.aa
+          a48cd988f6d56fd173c3ff0b51144746c14df7ec2d424bf44614d5399b029bca  bigram-word.txt.small.ab
+          77ad184de0557eb0d8dfee060cdb4e9beefaa7e410ec6757da12a4ad9475fdd1  bigram-word.txt.small.ac
+          EOF
+      - name: Build the dictionary
+        run: |
+          python -I tools/build_dict.py --top 100000
+          cargo run --release --locked -p engine-cli -- build-dict --dict data/dict.tsv
+          dict=$(basename data/dict-*/)
+          test -f "data/$dict/words.bin"
+          echo "DICT=$dict" >> "$GITHUB_ENV"
+      - name: Check the dictionary
+        run: |
+          cargo run --release --locked -p engine-cli -- eval --dict "data/$DICT" engine/tests/data/sample_testset.tsv | tee eval.txt
+          grep -q '^top-1: .*(100\.0%)' eval.txt
+      # Signing goes here once SignPath Foundation accepts the project: sign the two DLLs before
+      # the installer is built, and the installer after it, with
+      # signpath/github-action-submit-signing-request.
+      - name: Build the installer
+        env:
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$iscc" ] || choco install innosetup --no-progress -y
+          "$iscc" /Qp "/DAppVersion=$VERSION" "/DDict=$DICT" 'installer\windows\myanglish.iss'
+      - name: Collect the files
+        run: |
+          mkdir -p dist "files/Myanglish-$VERSION/x64" "files/Myanglish-$VERSION/x86"
+          cp "target/installer/Myanglish-Setup-$VERSION.exe" dist/
+          cp target/x86_64-pc-windows-msvc/release/myanglish_tsf.dll "files/Myanglish-$VERSION/x64/"
+          cp target/i686-pc-windows-msvc/release/myanglish_tsf.dll "files/Myanglish-$VERSION/x86/"
+          cp -r "data/$DICT" LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt "files/Myanglish-$VERSION/"
+          python -m zipfile -c "dist/Myanglish-$VERSION-files.zip" "files/Myanglish-$VERSION"
+          cd dist
+          sha256sum Myanglish-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [test, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS.txt
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          Myanglish is a Windows keyboard: you type Burmese in Latin letters and it writes Myanmar Unicode text.
+
+          **This is a test version.** It is not signed yet, so Windows shows a warning when you open it.
+
+          1. Download \`Myanglish-Setup-${GITHUB_REF_NAME#v}.exe\` below.
+          2. Follow the [install guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md) (English and Burmese).
+
+          It needs Windows 10 or 11, 64-bit. Microsoft Word has not been tested yet. What you type stays on your PC.
+
+          The \`.zip\` holds only the DLLs, the dictionary and the licenses, for developers. \`SHA256SUMS.txt\` has the checksums.
+          EOF
+          prerelease=()
+          case "$GITHUB_REF_NAME" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft "${prerelease[@]}" --verify-tag \
+            --title "Myanglish ${GITHUB_REF_NAME#v}" --notes-file notes.md

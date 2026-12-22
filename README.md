@@ -16,7 +16,9 @@ Spelling varies from person to person, so the engine also accepts common variant
   splitting, spelling variants, a ~93,000-word dictionary, word-pair ranking and learning
   from your picks.
 - The Windows input method types Myanmar in Notepad and Chrome. Microsoft Word is not
-  tested yet. There is no installer: developers register it by hand with an admin script.
+  tested yet.
+- `v0.1.0-alpha` is a test version for friends, with an installer that is not signed yet:
+  [docs/install.md](docs/install.md) (English and Burmese).
 - Accuracy has only been measured on small hand-made samples. A real test set is being
   collected.
 - macOS and Android are not started.
@@ -73,7 +75,7 @@ root in PowerShell:
    `tools/README.md` lists the SHA-256 of every file. `build_dict.py` checks the word list
    and the joined word-pair file and warns if they differ. Use only myWord's `.txt` files:
    its `.bin` files are Python pickles.
-2. Build the TSV dictionary (`data/dict.tsv`, plus `pairs.tsv` and `syllables.tsv`):
+2. Build the TSV dictionary (`data/dict.tsv`, plus `pairs.tsv`, `ends.tsv` and `syllables.tsv`):
 
    ```
    python -I tools/build_dict.py --top 100000

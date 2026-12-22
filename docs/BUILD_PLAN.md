@@ -254,6 +254,9 @@ Each phase ends at a gate (the diamond), and the next phase starts only when tha
 Test set sizes: 200 pairs to start tuning, 1,000 for the Phase 0 gate, 2,000 by the beta.
 Phase 3 starts only after the Phase 2 gate AND the Phase 1 gate pass.
 
+v0.1.0-alpha is a test release for friends, before the Phase 1 and 2 gates. The public beta
+(Phase 3) still needs both gates plus code signing.
+
 Phase 3 backlog:
 
 - Tone hint as a syllable-level mark that boosts း/့ on that syllable WITHOUT ending the word

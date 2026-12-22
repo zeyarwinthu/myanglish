@@ -53,6 +53,7 @@ Type: filesandordirs; Name: "{app}\dict-*"
 Source: "{#Repo}\data\{#Dict}\*"; DestDir: "{app}\{#Dict}"; Flags: onlyifdoesntexist uninsrestartdelete
 Source: "{#Repo}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Repo}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Repo}\THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "switch.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Repo}\target\i686-pc-windows-msvc\release\myanglish_tsf.dll"; DestDir: "{app}\x86"; DestName: "{#Dll}"; Flags: 32bit regserver ignoreversion restartreplace uninsrestartdelete
 Source: "{#Repo}\target\x86_64-pc-windows-msvc\release\myanglish_tsf.dll"; DestDir: "{app}\x64"; DestName: "{#Dll}"; Flags: 64bit regserver ignoreversion restartreplace uninsrestartdelete

@@ -355,6 +355,46 @@ running app keeps the DLL copy it loaded first. Chrome keeps running after its w
 Chrome that still had the step 2 build searched at the first Enter; after a full restart it
 passed.
 
+## Alpha test list (installer)
+
+For a tester's PC, best one that never had Myanglish, on Windows 10 and on Windows 11. Follow
+`docs/install.md` and note where it does not match the screen.
+
+Install:
+
+- [ ] Download the installer in a browser. Write down each warning. **More info > Run anyway**
+  starts it.
+- [ ] The installer shows no error and does not ask for a restart.
+- [ ] Add Burmese in Settings. Is Myanglish already under Keyboards, or did it need **Add a
+  keyboard**?
+
+Type (`mingalarpar` Enter gives မင်္ဂလာပါ, `nay kaung lar` Enter gives နေကောင်းလား):
+
+- [ ] Notepad. Today's log has `activate (version 0.1.0-alpha, ...)`, `dictionary loaded` and no
+  error.
+- [ ] A 32-bit app: `C:\Windows\SysWOW64\charmap.exe`, in **Characters to copy**. It can show
+  boxes (its font); copy the text to Notepad to check it.
+- [ ] Word, Chrome, Messenger, Viber and Telegram, those the tester has.
+- [ ] A password box gets plain letters and shows no list.
+- [ ] A Shift tap switches to English, another one switches back.
+- [ ] **Turn Myanglish off** in the Start menu, restart the app: plain letters. **Turn Myanglish
+  on**, restart the app: Myanmar again.
+
+Uninstall and install again:
+
+- [ ] Uninstall and answer **Yes** (keep). Restart if it asks. `C:\Program Files\Myanglish` is
+  gone and `%APPDATA%\Myanglish\user.tsv` is still there.
+- [ ] Install again: a word picked before is still higher in the list.
+- [ ] Uninstall and answer **No**: `user.tsv` and `config.toml` are gone too.
+- [ ] Update (from the second version on): install the newer version over the older one. No
+  restart, the log shows the new version, and the old DLLs and dictionary folder are gone.
+
+After an uninstall that asked for a restart, restart before installing again: Windows deletes
+the files that were in use at the restart, the newly installed ones included.
+
+Results: on the dev PC (Windows 11, 2026-12-23) everything passed except what was not tested:
+the browser download, Word, Messenger, Viber, Telegram, the answer **No** and the update.
+
 ## Dev loop
 
 1. `cargo build --release -p windows-tsf`
@@ -365,8 +405,9 @@ passed.
 
 ## Unregister (admin)
 
-Remove Myanglish from Settings > Keyboards first, then from an Administrator PowerShell in
-the repo root:
+This is for the dev copy; uninstall an installed version in Settings > Apps. Remove Myanglish
+from Settings > Keyboards first if you can (Remove can be grey; then skip it). From an
+Administrator PowerShell in the repo root:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\win\unregister.ps1
@@ -390,7 +431,8 @@ the first step that works.
    ```
    To undo: `Remove-Item "$env:LOCALAPPDATA\Myanglish\disabled"`
 2. **Another keyboard.** Win+Space (or the language button on the taskbar) to your usual
-   keyboard. If Myanglish keeps coming back, remove it in Settings > Keyboards.
+   keyboard. If Myanglish keeps coming back, remove it in Settings > Keyboards. If Remove is
+   grey there, remove Burmese from the language list and add it again.
 3. **Unregister (admin).** As above. If the taskbar or Settings will not open, press
    Ctrl+Alt+Del > Task Manager > Run new task, type `powershell`, tick "Create this task
    with administrative privileges", then `cd C:\Project\Myanglish` and run the command.
