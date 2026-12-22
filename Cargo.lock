@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "engine"
-version = "0.1.0"
+version = "0.1.0-alpha"
 dependencies = [
  "fst",
  "memmap2",
@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "engine-cli"
-version = "0.1.0"
+version = "0.1.0-alpha"
 dependencies = [
  "engine",
 ]
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "windows-tsf"
-version = "0.1.0"
+version = "0.1.0-alpha"
 dependencies = [
  "engine",
  "serde",
