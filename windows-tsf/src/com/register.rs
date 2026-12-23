@@ -243,8 +243,35 @@ impl Drop for Com {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyExW};
     use windows::Win32::UI::TextServices::ITfInputProcessorProfileSubstituteLayout;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyIcon, HICON, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW,
+    };
+
+    #[test]
+    fn the_icon_is_built_in() {
+        // SAFETY: a null name asks for this program, which stays loaded.
+        let module = unsafe { GetModuleHandleW(None) }.unwrap();
+        let id = PCWSTR(std::ptr::without_provenance(1));
+        for size in [16, 32, 48, 256] {
+            // SAFETY: a name below 0x10000 is read as a resource ID, not as a pointer.
+            let icon = unsafe {
+                LoadImageW(
+                    Some(module.into()),
+                    id,
+                    IMAGE_ICON,
+                    size,
+                    size,
+                    LR_DEFAULTCOLOR,
+                )
+            }
+            .unwrap();
+            // SAFETY: the icon was loaded above without LR_SHARED and is not used again.
+            unsafe { DestroyIcon(HICON(icon.0)) }.unwrap();
+        }
+    }
 
     #[test]
     fn the_substitute_layout_types_latin_letters() {

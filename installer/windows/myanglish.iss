@@ -13,6 +13,8 @@
 #define Repo SourcePath + "..\.."
 #define Url "https://github.com/zeyarwinthu/myanglish"
 #define Dll "myanglish_tsf-" + AppVersion + ".dll"
+; The DLL has the icon in it.
+#define Icon "{app}\x64\" + Dll
 
 [Setup]
 AppId={{60822113-D064-49A3-A871-8F5F4580C485}
@@ -35,6 +37,8 @@ ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0
 CloseApplications=no
 WizardStyle=modern
+SetupIconFile={#Repo}\windows-tsf\myanglish.ico
+UninstallDisplayIcon={#Icon}
 Compression=lzma2
 SolidCompression=yes
 SetupLogging=yes
@@ -64,9 +68,9 @@ Root: HKLM64; Subkey: "SOFTWARE\Myanglish"; ValueType: string; ValueName: "Dicti
 Root: HKLM64; Subkey: "SOFTWARE\Microsoft\CTF\TIP\{{DC8BBF17-9153-489E-BEB5-D41A24934781}"; Flags: dontcreatekey uninsdeletekey
 
 [Icons]
-Name: "{group}\Turn Myanglish off"; Filename: "{app}\switch.cmd"; Parameters: "off"
-Name: "{group}\Turn Myanglish on"; Filename: "{app}\switch.cmd"; Parameters: "on"
-Name: "{group}\Report a Myanglish problem"; Filename: "{#Url}/issues/new/choose"
+Name: "{group}\Turn Myanglish off"; Filename: "{app}\switch.cmd"; Parameters: "off"; IconFilename: "{#Icon}"
+Name: "{group}\Turn Myanglish on"; Filename: "{app}\switch.cmd"; Parameters: "on"; IconFilename: "{#Icon}"
+Name: "{group}\Report a Myanglish problem"; Filename: "{#Url}/issues/new/choose"; IconFilename: "{#Icon}"
 
 [Run]
 Filename: "ms-settings:regionlanguage"; Description: "Open the Windows language settings to add the keyboard"; Flags: postinstall shellexec nowait skipifsilent
