@@ -80,7 +80,8 @@ errors in `spec/token-fixes.tsv` are fixed; tokens in `spec/junk-tokens.txt` are
 Keys come from `spec/canonical-keys.md`; then `spec/key-overrides.tsv`
 (`word<TAB>key [key ...]`, the word's complete key set) is applied on top. The build report
 lists every override that drops a generated key, rescues a failed word, adds a word from
-outside the top N, or cannot be applied.
+outside the top N, or cannot be applied. A word in `spec/english-keys.tsv` that myWord does not
+have is added with a count of 1, and the report lists it.
 
 It also writes, both git-ignored and read by the engine from the dictionary's folder:
 - `data/syllables.tsv` (`key<TAB>initial<TAB>later`): how many dictionary words use each

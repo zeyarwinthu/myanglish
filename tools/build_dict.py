@@ -268,6 +268,16 @@ def with_english_keys(overrides, english, spec):
     return merged, notes
 
 
+def add_english_words(counts, english):
+    """Add the words of english-keys.tsv that are not in myWord to `counts`, with a count of 1."""
+    notes = []
+    for word in english:
+        if word not in counts:
+            counts[word] = 1
+            notes.append(f"{word}: not in myWord, added with a count of 1")
+    return notes
+
+
 def build(counts, spec, top, overrides=None, dropped=None):
     """Romanize the top words. Words that are one syllable repeated 3 or more times are left
     out (added to `dropped` if given) unless key-overrides.tsv lists them."""
@@ -354,6 +364,7 @@ def main(argv=None):
     english = load_english_keys(args.spec)
     merged, english_notes = with_english_keys(overrides, english, spec)
     counts, stats, nfc_examples = read_unigrams(input_path, args.spec)
+    english_notes += add_english_words(counts, english)
     dropped = []
     rows, failures, notes = build(counts, spec, args.top, merged, dropped)
 

@@ -9,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tomllib  # noqa: E402
 
 from build_dict import (  # noqa: E402
-    build, codepoints, collapse_repeats, combine_parts, count_syllables, pair_rows, parse_pairs, parse_unigrams,
-    split_pair, with_english_keys,
+    add_english_words, build, codepoints, collapse_repeats, combine_parts, count_syllables, pair_rows, parse_pairs,
+    parse_unigrams, split_pair, with_english_keys,
 )
 from myanglish_spec import (  # noqa: E402
     CANONICAL_KEYS_FILE, SpecError, load_english_keys, load_junk_tokens, load_keep_latin, load_overrides, load_spec,
@@ -338,6 +338,19 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(overrides, {"ဆဲလ်": ["sall"], "ပါ": ["par", "pr"]})
         rows, _, _ = build(Counter({"ကုမ္ပဏီ": 90}), spec, top=1, overrides=merged)
         self.assertEqual(rows, [("company", "ကုမ္ပဏီ", 90), ("konepani", "ကုမ္ပဏီ", 90)])
+
+    def test_adds_english_words_that_are_not_in_myword(self):
+        spec = load_spec(ROOT / "spec")
+        counts = Counter({"ကုမ္ပဏီ": 90})
+        english = {"ကုမ္ပဏီ": ["company"], "မြန်းဂလိဂ်": ["myanglish"]}
+        notes = add_english_words(counts, english)
+        self.assertEqual(notes, ["မြန်းဂလိဂ်: not in myWord, added with a count of 1"])
+        self.assertEqual(counts, Counter({"ကုမ္ပဏီ": 90, "မြန်းဂလိဂ်": 1}))
+        merged, _ = with_english_keys({}, english, spec)
+        rows, failures, _ = build(counts, spec, top=1, overrides=merged)
+        self.assertIn(("myanglish", "မြန်းဂလိဂ်", 1), rows)
+        self.assertIn(("myangaleik", "မြန်းဂလိဂ်", 1), rows)
+        self.assertEqual(failures, [])
 
     def test_english_key_files_load(self):
         english = load_english_keys(ROOT / "spec")
