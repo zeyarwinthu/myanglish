@@ -125,7 +125,7 @@ Myanglish ဆိုတာ Windows အတွက် ကီးဘုတ်တစ်
 
 1. [Releases စာမျက်နှာ](https://github.com/zeyarwinthu/myanglish/releases) ကို ဖွင့်ပြီး
    `Myanglish-Setup-<version>.exe` ကို ဒေါင်းလုဒ်လုပ်ပါ။ အဲဒီစာမျက်နှာကပဲ ဒေါင်းလုဒ်လုပ်ပါ။
-   ဘရောက်ဇာက သတိပေးရင် **Keep** ကို ရွေးပါ။
+   Browser က သတိပေးရင် **Keep** ကို ရွေးပါ။
 2. ဖိုင်ကို ဖွင့်ပါ။ **Windows protected your PC** လို့ ပေါ်လာရင် **More info** ကို နှိပ်ပြီး
    **Run anyway** ကို ရွေးပါ။
 3. Windows က ခွင့်ပြုချက်တောင်းရင် **Yes** ကို ရွေးပါ။ **Unknown publisher** လို့ ပြပါလိမ့်မယ်။
