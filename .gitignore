@@ -20,3 +20,5 @@ data/private/
 .claude/settings.local.json
 # Local working log (kept out of the public repository)
 docs/commit-log.md
+# Working pictures
+Claude outputs/
