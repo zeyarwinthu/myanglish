@@ -17,7 +17,7 @@ Spelling varies from person to person, so the engine also accepts common variant
   from your picks.
 - The Windows input method types Myanmar in Notepad and Chrome. Microsoft Word is not
   tested yet.
-- `v0.1.0-alpha` is a test version for friends, with an installer that is not signed yet:
+- `v0.1.1-alpha` is a test version for friends, with an installer that is not signed yet:
   [docs/install.md](docs/install.md) (English and Burmese).
 - Accuracy has only been measured on small hand-made samples. A real test set is being
   collected.

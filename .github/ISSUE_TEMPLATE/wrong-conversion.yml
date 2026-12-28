@@ -46,7 +46,7 @@ body:
     attributes:
       label: Which version of Myanglish?
       description: You can see it in Settings > Apps > Installed apps.
-      placeholder: 0.1.0-alpha
+      placeholder: 0.1.1-alpha
   - type: textarea
     id: more
     attributes:
