@@ -107,8 +107,6 @@ You need a free GitHub account. If you do not have one, email the same three thi
 
 # Windows မှာ Myanglish ထည့်သွင်းနည်း
 
-> Draft: this Burmese text still needs a review.
-
 Myanglish ဆိုတာ Windows အတွက် ကီးဘုတ်တစ်ခုပါ။ ချက်တင်မှာ ရိုက်သလို မြန်မာစကားကို
 အင်္ဂလိပ်အက္ခရာနဲ့ ရိုက်လိုက်ရင် မြန်မာယူနီကုဒ်စာ ပြောင်းပေးပါတယ်။
 
