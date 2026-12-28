@@ -57,6 +57,8 @@ like a pinyin IME. The full plan is `docs/BUILD_PLAN.md`; read it before larger 
   block; every COM entry point runs inside `guard()` (catch_unwind). Logs go to
   `%LOCALAPPDATA%\Myanglish\logs` and never contain typed text. The file
   `%LOCALAPPDATA%\Myanglish\disabled` makes it load but do nothing.
+  `build.rs` puts `windows-tsf/myanglish.ico` (Zeyo: face only up to 40 px, typing picture from
+  48 px) in the DLL; the installer uses the same icon, and `site/icon.svg` is the face.
   `tools/win/register.ps1` and `unregister.ps1` (admin) register a copy in
   `C:\Program Files\Myanglish\dev`. Dev loop and recovery: `docs/windows-dev.md`.
   Never register or unregister it yourself: give the user the command.

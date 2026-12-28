@@ -34,6 +34,11 @@ Output is always Myanmar Unicode, never Zawgyi.
   (`%APPDATA%\Myanglish\user.tsv` on Windows, `target/user.tsv` for the REPL). It never
   leaves your computer, and you can delete it at any time.
 
+## Code signing policy
+
+Releases are not signed yet. [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) says how they will
+be built, approved and signed.
+
 ## Build
 
 You need a recent stable Rust (edition 2024; developed with Rust 1.100) and, for the

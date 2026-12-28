@@ -243,7 +243,9 @@ impl Drop for Com {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::LibraryLoader::{
+        FindResourceW, GetModuleHandleW, LoadResource, LockResource, SizeofResource,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyExW};
     use windows::Win32::UI::TextServices::ITfInputProcessorProfileSubstituteLayout;
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -270,6 +272,45 @@ mod tests {
             .unwrap();
             // SAFETY: the icon was loaded above without LR_SHARED and is not used again.
             unsafe { DestroyIcon(HICON(icon.0)) }.unwrap();
+        }
+    }
+
+    #[test]
+    fn the_name_and_version_are_built_in() {
+        const RT_VERSION: usize = 16;
+        // SAFETY: a null name asks for this program, which stays loaded.
+        let module = unsafe { GetModuleHandleW(None) }.unwrap();
+        // SAFETY: names below 0x10000 are read as resource IDs, not as pointers.
+        let found = unsafe {
+            FindResourceW(
+                Some(module),
+                PCWSTR(std::ptr::without_provenance(1)),
+                PCWSTR(std::ptr::without_provenance(RT_VERSION)),
+            )
+        };
+        assert!(!found.is_invalid());
+        // SAFETY: the resource was found in this module above.
+        let size = unsafe { SizeofResource(Some(module), found) } as usize;
+        // SAFETY: as above.
+        let loaded = unsafe { LoadResource(Some(module), found) }.unwrap();
+        // SAFETY: the resource was loaded above.
+        let data = unsafe { LockResource(loaded) };
+        assert!(!data.is_null());
+        // SAFETY: the resource is `size` bytes long and stays mapped with the program.
+        let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), size) };
+        let release = env!("CARGO_PKG_VERSION").split('-').next().unwrap();
+        for (name, value) in [
+            ("FileVersion", release),
+            ("ProductName", NAME),
+            ("ProductVersion", env!("CARGO_PKG_VERSION")),
+        ] {
+            for text in [name, value] {
+                let text: Vec<u8> = format!("{text}\0")
+                    .encode_utf16()
+                    .flat_map(u16::to_le_bytes)
+                    .collect();
+                assert!(bytes.windows(text.len()).any(|part| part == text));
+            }
         }
     }
 

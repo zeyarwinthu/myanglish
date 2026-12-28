@@ -25,7 +25,8 @@ wrong.
 4. Click through the installer. On the last page, leave **Open the Windows language settings
    to add the keyboard** ticked.
 
-Windows shows these warnings because this test version is not signed yet.
+Windows shows these warnings because this test version is not signed yet. See the
+[Code signing policy](../CODE_SIGNING_POLICY.md).
 
 ## 2. Add the keyboard
 
@@ -132,6 +133,7 @@ Myanglish ဆိုတာ Windows အတွက် ကီးဘုတ်တစ်
    add the keyboard** ကို အမှန်ခြစ် မဖြုတ်ပါနဲ့။
 
 ဒီစမ်းသပ်ဗားရှင်းကို ဒစ်ဂျစ်တယ်လက်မှတ် မထိုးရသေးလို့ Windows က သတိပေးတာပါ။
+[Code signing policy](../CODE_SIGNING_POLICY.md) (အင်္ဂလိပ်လို) ကို ကြည့်ပါ။
 
 ## ၂။ ကီးဘုတ်ကို ထည့်ပါ
 
