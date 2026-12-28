@@ -144,7 +144,7 @@ jobs:
           cat > notes.md <<EOF
           Myanglish is a Windows keyboard: you type Burmese in Latin letters and it writes Myanmar Unicode text.
 
-          **This is a test version.** It is not signed yet, so Windows shows a warning when you open it.
+          **This is a test version.** It is not signed yet, so Windows shows a warning when you open it. See the [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/CODE_SIGNING_POLICY.md).
 
           1. Download \`Myanglish-Setup-${GITHUB_REF_NAME#v}.exe\` below.
           2. Follow the [install guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/install.md) (English and Burmese).
